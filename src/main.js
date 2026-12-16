@@ -1,3 +1,5 @@
+import '@fontsource-variable/fredoka'
+import '@fontsource-variable/caveat'
 import './style.css'
 import { startRouter } from './router.js'
 import { auth } from './auth.js'

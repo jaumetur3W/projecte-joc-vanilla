@@ -1,7 +1,7 @@
 -- Multijugador. Executar sencer en el SQL Editor, després de 01-profiles.sql.
 --
 -- Com es guarda una partida:
---   games: les lletres del tauler, qui juga i quan ha començat.
+--   games: les lletres del tauler, les opcions, qui juga i quan ha començat.
 --   moves: una fila per línia dibuixada. El tauler NO es guarda: es reconstruïx
 --          aplicant les jugades en ordre (seq). Cada jugada és un canvi parcial.
 --
@@ -12,8 +12,11 @@ create table public.games (
   id uuid primary key default gen_random_uuid(),
   host uuid not null references public.profiles (id) on delete cascade,
   guest uuid references public.profiles (id) on delete cascade,
-  letters jsonb not null check (jsonb_typeof(letters) = 'array' and jsonb_array_length(letters) = 25),
-  level text not null check (level in ('easy', 'medium', 'hard')),
+  size text not null check (size in ('small', 'medium', 'large')),
+  minutes int not null check (minutes in (0, 1, 3, 5)), -- 0 = fins que s'òmpliga el tauler
+  min_length int not null check (min_length between 4 and 7),
+  letters jsonb not null check (jsonb_typeof(letters) = 'array'
+    and jsonb_array_length(letters) = case size when 'small' then 9 when 'medium' then 25 else 49 end),
   created_at timestamptz not null default now(),
   seen_at timestamptz not null default now(),
   started_at timestamptz
@@ -40,13 +43,20 @@ create unique index moves_one_per_edge
 alter table public.games enable row level security;
 alter table public.moves enable row level security;
 
-create function public.create_game(p_letters jsonb, p_level text)
+-- Quant dura una partida. Les de "fins que s'acabe" tenen un límit de 30 minuts.
+create function public.game_length(p_minutes int)
+returns interval language sql immutable set search_path = '' as $$
+  select make_interval(mins => case p_minutes when 0 then 30 else p_minutes end);
+$$;
+
+create function public.create_game(p_letters jsonb, p_size text, p_minutes int, p_min_length int)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare v_id uuid;
 begin
   if auth.uid() is null then raise exception 'not-logged-in'; end if;
   delete from public.games where host = auth.uid() and guest is null;
-  insert into public.games (host, letters, level) values (auth.uid(), p_letters, p_level) returning id into v_id;
+  insert into public.games (host, letters, size, minutes, min_length)
+    values (auth.uid(), p_letters, p_size, p_minutes, p_min_length) returning id into v_id;
   return v_id;
 end $$;
 
@@ -78,7 +88,7 @@ create function public.get_game(p_id uuid)
 returns jsonb language sql security definer set search_path = '' as $$
   select jsonb_build_object(
     'letters', g.letters,
-    'level', g.level,
+    'settings', jsonb_build_object('size', g.size, 'minutes', g.minutes, 'minLength', g.min_length),
     'host', jsonb_build_object('id', h.id, 'username', h.username),
     'guest', case when i.id is not null then jsonb_build_object('id', i.id, 'username', i.username) end,
     'startedAt', floor(extract(epoch from g.started_at) * 1000),
@@ -98,7 +108,9 @@ create function public.play_move(p_id uuid, p_from int, p_to int, p_word text, p
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   g public.games;
-  nodes constant int[] := array[2,3,4,6,7,8,9,10,11,12,13,14,15,16,17,18,20,21,22];
+  r int;      -- radi de l'hexàgon
+  side int;   -- costat de la matriu on es guarda
+  nodes int[];
   v_now timestamptz;
   v_closed int := 0;
   c int;
@@ -110,16 +122,21 @@ begin
     raise exception 'not-your-game';
   end if;
 
+  r := case g.size when 'small' then 1 when 'medium' then 2 else 3 end;
+  side := 2 * r + 1;
+  select array_agg(i) into nodes from generate_series(0, side * side - 1) i
+    where i / side + i % side between r and 3 * r;
+
   v_now := clock_timestamp();
   if v_now < g.started_at then raise exception 'not-started'; end if;
-  if v_now >= g.started_at + interval '180 seconds' then raise exception 'match-finished'; end if;
+  if v_now >= g.started_at + public.game_length(g.minutes) then raise exception 'match-finished'; end if;
 
   if not (p_from = any(nodes) and p_to = any(nodes))
-     or (p_from / 5 - p_to / 5, p_from % 5 - p_to % 5) not in ((0,1),(0,-1),(1,0),(-1,0),(1,-1),(-1,1)) then
+     or (p_from / side - p_to / side, p_from % side - p_to % side) not in ((0,1),(0,-1),(1,0),(-1,0),(1,-1),(-1,1)) then
     raise exception 'not-neighbours';
   end if;
   if p_word is null or p_word !~ '^[A-ZÑ]{4,40}$' 
-     or length(p_word) < (case g.level when 'easy' then 4 when 'medium' then 5 else 6 end) then
+     or length(p_word) < g.min_length then
     raise exception 'too-short';
   end if;
   if left(p_word, 1) <> g.letters ->> p_from then raise exception 'wrong-start'; end if;
@@ -152,9 +169,9 @@ begin
 end $$;
 
 create function public.waiting_games()
-returns table (id uuid, host uuid, username text, level text)
+returns table (id uuid, host uuid, username text, size text, minutes int, min_length int)
 language sql security definer set search_path = '' as $$
-  select g.id, g.host, p.username, g.level
+  select g.id, g.host, p.username, g.size, g.minutes, g.min_length
   from public.games g join public.profiles p on p.id = g.host
   where g.guest is null and g.seen_at > now() - interval '60 seconds'
   order by g.created_at limit 50;
@@ -171,7 +188,8 @@ language sql security definer set search_path = '' as $$
     from public.games g left join public.moves m on m.game_id = g.id
     where g.guest is not null
     group by g.id
-    having now() >= g.started_at + interval '180 seconds' or count(m.seq) = 42
+    having now() >= g.started_at + public.game_length(g.minutes)
+      or count(m.seq) = case g.size when 'small' then 12 when 'medium' then 42 else 90 end
   ), results as (
     select host as player, host_points > guest_points as won from finished
     union all
@@ -185,11 +203,11 @@ $$;
 
 -- Qui pot cridar què: la portada és pública, la resta només amb sessió.
 revoke execute on function
-  public.create_game(jsonb, text), public.ping_game(uuid), public.cancel_game(uuid),
+  public.create_game(jsonb, text, int, int), public.ping_game(uuid), public.cancel_game(uuid),
   public.join_game(uuid), public.get_game(uuid), public.play_move(uuid, int, int, text, int)
   from public, anon;
 grant execute on function
-  public.create_game(jsonb, text), public.ping_game(uuid), public.cancel_game(uuid),
+  public.create_game(jsonb, text, int, int), public.ping_game(uuid), public.cancel_game(uuid),
   public.join_game(uuid), public.get_game(uuid), public.play_move(uuid, int, int, text, int)
   to authenticated;
 grant execute on function public.waiting_games(), public.ranking() to anon, authenticated;

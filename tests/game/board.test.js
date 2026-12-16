@@ -1,53 +1,55 @@
 import { describe, it, expect } from 'vitest'
-import { NODES, EDGES, TRIANGLES, edgeBetween, position, generateLetters } from '../../src/game/board.js'
+import { BOARDS, generateLetters } from '../../src/game/board.js'
 import pairs from '../../src/game/pairs.json'
 
-describe('geometria', () => {
-  it('té 19 lletres, 42 línies i 24 triangles', () => {
-    expect([NODES.length, EDGES.length, TRIANGLES.length]).toEqual([19, 42, 24])
+describe.each([
+  ['small', 7, 12, 6],
+  ['medium', 19, 42, 24],
+  ['large', 37, 90, 54],
+])('tauler %s', (size, nodes, edges, triangles) => {
+  const board = BOARDS[size]
+
+  it(`té ${nodes} lletres, ${edges} línies i ${triangles} triangles`, () => {
+    expect([board.nodes.length, board.edges.length, board.triangles.length]).toEqual([nodes, edges, triangles])
   })
 
   it('totes les línies medeixen el mateix', () => {
-    for (const [a, b] of EDGES) {
-      const p = position(a), q = position(b)
+    for (const [a, b] of board.edges) {
+      const p = board.position(a), q = board.position(b)
       expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(1)
     }
   })
 
   it('cada triangle són tres línies que comparteixen tres nodes', () => {
-    for (const sides of TRIANGLES) {
-      expect(new Set(sides.flatMap((e) => EDGES[e])).size).toBe(3)
+    for (const sides of board.triangles) {
+      expect(new Set(sides.flatMap((e) => board.edges[e])).size).toBe(3)
     }
   })
 
-  it('edgeBetween no depén de l’ordre', () => {
-    const [a, b] = EDGES[7]
-    expect(edgeBetween(a, b)).toBe(7)
-    expect(edgeBetween(b, a)).toBe(7)
-  })
-
-  it('edgeBetween torna -1 si no són veïns', () => {
-    expect(edgeBetween(NODES[0], NODES.at(-1))).toBe(-1)
-  })
-})
-
-describe('generateLetters', () => {
-  it('posa lletra a les 19 caselles i null a les altres', () => {
-    const letters = generateLetters(pairs, Math.random)
-    expect(letters).toHaveLength(25)
-    letters.forEach((l, i) => expect(l !== null).toBe(NODES.includes(i)))
-  })
-
-  it('mai genera una línia impossible', () => {
-    for (let n = 0; n < 200; n++) {
-      const l = generateLetters(pairs, Math.random)
-      for (const [a, b] of EDGES) {
+  it('posa lletra només dins del tauler i mai genera una línia impossible', () => {
+    for (let n = 0; n < 40; n++) {
+      const l = generateLetters(board, pairs, Math.random)
+      expect(l).toHaveLength(board.cells)
+      l.forEach((letter, i) => expect(letter !== null).toBe(board.nodes.includes(i)))
+      for (const [a, b] of board.edges) {
         expect((pairs[l[a] + l[b]] ?? 0) + (pairs[l[b] + l[a]] ?? 0)).toBeGreaterThanOrEqual(5)
       }
     }
   })
+})
 
-  it('falla amb un missatge clar si no hi ha paraules', () => {
-    expect(() => generateLetters({}, () => 0, 5, 3)).toThrow(/tauler/)
+describe('edgeBetween', () => {
+  const board = BOARDS.medium
+  it('no depén de l’ordre', () => {
+    const [a, b] = board.edges[7]
+    expect(board.edgeBetween(a, b)).toBe(7)
+    expect(board.edgeBetween(b, a)).toBe(7)
   })
+  it('torna -1 si no són veïns', () => {
+    expect(board.edgeBetween(board.nodes[0], board.nodes.at(-1))).toBe(-1)
+  })
+})
+
+it('generateLetters falla amb un missatge clar si no hi ha paraules', () => {
+  expect(() => generateLetters(BOARDS.small, {}, () => 0, 5, 3)).toThrow(/tauler/)
 })

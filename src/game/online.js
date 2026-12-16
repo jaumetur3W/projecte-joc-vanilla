@@ -6,9 +6,9 @@ import { createMatch, createMove, applyMove } from './match.js'
 export function buildMatch(game, dictionary) {
   const match = createMatch({
     letters: game.letters,
-    players: [game.host.id, game.guest.id],
+    players: game.players.map((p) => p.id),
     startedAt: game.startedAt,
-    level: game.level,
+    settings: game.settings,
   })
   for (const { player, from, to, word, at } of game.moves) {
     const result = createMove(match, { player, from, to, text: word, dictionary, now: at })

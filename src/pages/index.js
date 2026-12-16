@@ -1,9 +1,9 @@
 // Pàgina principal: partides en espera i ranking.
 import { auth } from '../auth.js'
 import { db } from '../backend.js'
-import { generateLetters } from '../game/board.js'
-import { LEVELS } from '../game/levels.js'
-import { levelPicker } from './levels.js'
+import { BOARDS, generateLetters } from '../game/board.js'
+import { DEFAULTS } from '../game/settings.js'
+import { optionsForm, readOptions, describeSettings } from './options.js'
 import pairs from '../game/pairs.json'
 
 function item(text, className = '') {
@@ -21,11 +21,11 @@ export function home(container) {
     <h1 class="brand">TRIVOX</h1>
     <p class="tagline">Une letras con palabras. Cierra triángulos. Gana.</p>
     <div class="card">
-      <h2>Elige nivel</h2>
-      ${levelPicker('easy')}
+      <h2>Nueva partida</h2>
+      ${optionsForm(DEFAULTS, 'easy')}
       <div class="actions">
         ${user ? '<button id="create">Crear partida online</button>' : ''}
-        <a class="btn ghost" id="bot" href="#/game/easy">Jugar contra el bot</a>
+        <a class="btn ghost" id="bot" href="#/game/medium.3.4.easy">Jugar contra el bot</a>
       </div>
       ${user ? '' : '<p class="hint"><a href="#/login">Entra</a> o <a href="#/register">regístrate</a> para jugar contra otras personas.</p>'}
       <p id="error" role="alert"></p>
@@ -40,16 +40,16 @@ export function home(container) {
     </div>`
   const $ = (selector) => container.querySelector(selector)
   let left = false
-  let level = 'easy'
-  $('.levels').addEventListener('change', (event) => {
-    level = event.target.value
-    $('#bot').href = `#/game/${level}`
+  $('#options').addEventListener('change', () => {
+    const { settings: s, botLevel } = readOptions($('#options'))
+    $('#bot').href = `#/game/${s.size}.${s.minutes}.${s.minLength}.${botLevel}`
   })
 
   container.querySelector('#create')?.addEventListener('click', async (event) => {
     event.target.disabled = true
     try {
-      const id = await db.createGame(generateLetters(pairs, Math.random), level)
+      const { settings } = readOptions($('#options'))
+      const id = await db.createGame(generateLetters(BOARDS[settings.size], pairs, Math.random), settings)
       if (!left) location.hash = `#/match/${id}`
     } catch (error) {
       console.error(error)
@@ -64,7 +64,7 @@ export function home(container) {
       if (left) return
       const others = games.filter((g) => g.host !== user?.id)
       $('#waiting').replaceChildren(...(others.length ? others.map((g) => {
-        const li = item(`${g.username} · ${LEVELS[g.level].label}`)
+        const li = item(`${g.username} · ${describeSettings({ size: g.size, minutes: g.minutes, minLength: g.min_length })}`)
         if (user) {
           const button = document.createElement('button')
           button.textContent = 'Jugar'

@@ -71,12 +71,11 @@ export function match(container, id) {
       if (left) return
       dictionary = loaded
       const rival = data.host.id === user.id ? data.guest : data.host
-      view = createView(container, { me: user.id, rivalName: rival.username, level: data.level, now, onSubmit: submit })
+      view = createView(container, { me: user.id, rivalName: rival.username, settings: data.settings, now, onSubmit: submit })
       view.message('Pulsa dos letras vecinas.')
       channel.poke() // avisa l'amfitrió que ja som ací
     }
-    state = buildMatch(data, dictionary)
-    state.startedAt = data.startedAt
+    state = buildMatch({ ...data, players: [data.host, data.guest] }, dictionary)
     if (data.moves.length !== shownMoves) {
       shownMoves = data.moves.length
       view.update(state)
@@ -124,7 +123,7 @@ export function match(container, id) {
     if (!finishedShown && t - lastPoll > POLL_MS) sync()
     if (!view || !state) return
     const untilStart = state.startedAt - now()
-    view.clock(untilStart > 0 ? 180_000 : state.deadline - now())
+    view.clock()
     if (untilStart > 0) {
       view.message(`Empieza en ${Math.ceil(untilStart / 1000)}...`)
     } else if (!finishedShown && isFinished(state, now())) {

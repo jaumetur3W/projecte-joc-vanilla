@@ -1,11 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { TRIANGLES, EDGES } from '../../src/game/board.js'
+import { BOARDS } from '../../src/game/board.js'
+import { DEFAULTS } from '../../src/game/settings.js'
 import { buildMatch } from '../../src/game/online.js'
 
-const [a, b, c] = [...new Set(TRIANGLES[0].flatMap((e) => EDGES[e]))]
+const { triangles, edges } = BOARDS.medium
+const [a, b, c] = [...new Set(triangles[0].flatMap((e) => edges[e]))]
 const letters = Array(25).fill('A')
 const dictionary = new Map(['ALBA', 'ALDA', 'ALFA'].map((w) => [w, 0]))
-const game = (moves) => ({ letters, host: { id: 'h' }, guest: { id: 'g' }, startedAt: 0, moves })
+const game = (moves) => ({
+  letters, settings: DEFAULTS, players: [{ id: 'h' }, { id: 'g' }], startedAt: 0, moves,
+})
 const move = (player, from, to, word, at = 1000) => ({ player, from, to, word, at })
 
 describe('buildMatch', () => {

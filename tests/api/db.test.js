@@ -11,9 +11,10 @@ beforeEach(() => {
 
 describe('cada operació crida la seua funció', () => {
   it.each([
-    ['createGame', [['A'], 'hard'], 'create_game', { p_letters: ['A'], p_level: 'hard' }],
-    ['pingGame', ['g1'], 'ping_game', { p_id: 'g1' }],
+    ['createGame', [['A'], { size: 'small', minutes: 1, minLength: 5 }], 'create_game',
+      { p_letters: ['A'], p_size: 'small', p_minutes: 1, p_min_length: 5 }],
     ['cancelGame', ['g1'], 'cancel_game', { p_id: 'g1' }],
+    ['pingGame', ['g1'], 'ping_game', { p_id: 'g1' }],
     ['joinGame', ['g1'], 'join_game', { p_id: 'g1' }],
     ['getGame', ['g1'], 'get_game', { p_id: 'g1' }],
     ['playMove', ['g1', { from: 2, to: 3, word: 'ALBA', rarity: 1 }], 'play_move',

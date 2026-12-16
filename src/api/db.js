@@ -34,9 +34,10 @@ export function createDb({ url, key, fetchFn, auth }) {
   }
 
   return {
-    createGame: (letters, level) => rpc('create_game', { p_letters: letters, p_level: level }),
-    pingGame: (id) => rpc('ping_game', { p_id: id }),
+    createGame: (letters, { size, minutes, minLength }) =>
+      rpc('create_game', { p_letters: letters, p_size: size, p_minutes: minutes, p_min_length: minLength }),
     cancelGame: (id) => rpc('cancel_game', { p_id: id }),
+    pingGame: (id) => rpc('ping_game', { p_id: id }),
     joinGame: (id) => rpc('join_game', { p_id: id }),
     getGame: (id) => rpc('get_game', { p_id: id }),
     playMove: (id, { from, to, word, rarity }) =>

@@ -1,13 +1,13 @@
 // Dibuix del tauler, el marcador i el formulari. El fan servir la partida
 // contra el bot i la partida online. No sap d'on venen les jugades.
-import { NODES, EDGES, TRIANGLES, position, edgeBetween } from '../game/board.js'
+import { BOARDS } from '../game/board.js'
 import { isFinished } from '../game/match.js'
-import { LEVELS } from '../game/levels.js'
+import { describeSettings } from './options.js'
 
 export const ERRORS = {
   'match-finished': 'La partida ha terminado.',
   'edge-taken': 'Esa línea ya está cogida.',
-  'too-short': 'Esa palabra es demasiado corta para este nivel.',
+  'too-short': `Esa palabra es demasiado corta.`,
   'wrong-start': 'No empieza por la primera letra.',
   'wrong-end': 'No termina por la segunda letra.',
   'not-in-dictionary': 'Esa palabra no está en el diccionario.',
@@ -19,16 +19,17 @@ export const ERRORS = {
 
 const SCALE = 100
 const MARGIN = 45
-const point = (node) => {
-  const { x, y } = position(node)
-  return [x * SCALE + MARGIN, y * SCALE + MARGIN]
-}
-const trianglePoints = (sides) =>
-  [...new Set(sides.flatMap((e) => EDGES[e]))].map((n) => point(n).join(',')).join(' ')
 
 // onSubmit({ from, to, text }) ha de tornar (o resoldre a) true si la jugada s'ha fet.
 // now() torna l'hora de la partida en ms.
-export function createView(container, { me, rivalName, level, now, onSubmit }) {
+export function createView(container, { me, rivalName, settings, now, onSubmit }) {
+  const board = BOARDS[settings.size]
+  const point = (node) => {
+    const { x, y } = board.position(node)
+    return [x * SCALE + MARGIN, y * SCALE + MARGIN]
+  }
+  const trianglePoints = (sides) =>
+    [...new Set(sides.flatMap((e) => board.edges[e]))].map((n) => point(n).join(',')).join(' ')
   container.innerHTML = `
     <div class="game">
       <div class="hud">
@@ -36,8 +37,8 @@ export function createView(container, { me, rivalName, level, now, onSubmit }) {
         <span id="clock"></span>
         <span class="bot"><b id="rival-points">0</b> <span id="rival-name"></span></span>
       </div>
-      <p class="level-tag">${LEVELS[level].label} · mínimo ${LEVELS[level].minLength} letras</p>
-      <svg id="board" viewBox="0 0 ${4 * SCALE + 2 * MARGIN} ${2 * Math.sqrt(3) * SCALE + 2 * MARGIN}"></svg>
+      <p class="level-tag">${describeSettings(settings)}</p>
+      <svg id="board" viewBox="0 0 ${2 * board.radius * SCALE + 2 * MARGIN} ${board.radius * Math.sqrt(3) * SCALE + 2 * MARGIN}"></svg>
       <form id="form">
         <span id="prompt"></span>
         <input id="word" autocomplete="off" spellcheck="false" disabled />
@@ -64,16 +65,16 @@ export function createView(container, { me, rivalName, level, now, onSubmit }) {
 
   function draw() {
     let svg = ''
-    TRIANGLES.forEach((sides, i) => {
+    board.triangles.forEach((sides, i) => {
       svg += `<polygon class="triangle ${side(match.triangles[i])}" points="${trianglePoints(sides)}" />`
     })
-    const selected = to === undefined ? -1 : edgeBetween(from, to)
-    EDGES.forEach(([a, b], i) => {
+    const selected = to === undefined ? -1 : board.edgeBetween(from, to)
+    board.edges.forEach(([a, b], i) => {
       const [x1, y1] = point(a)
       const [x2, y2] = point(b)
       svg += `<line class="edge ${side(match.edges[i]?.owner)} ${i === selected ? 'selected' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`
     })
-    for (const node of NODES) {
+    for (const node of board.nodes) {
       const [x, y] = point(node)
       const cls = node === from ? 'from' : node === to ? 'to' : ''
       svg += `<g class="node ${cls}" data-node="${node}">
@@ -100,7 +101,7 @@ export function createView(container, { me, rivalName, level, now, onSubmit }) {
       clearSelection()
       if (!deselect) from = node
     } else {
-      const edge = edgeBetween(from, node)
+      const edge = board.edgeBetween(from, node)
       if (edge === -1) message(ERRORS['not-neighbours'])
       else if (match.edges[edge]) message(ERRORS['edge-taken'])
       else to = node
@@ -123,11 +124,15 @@ export function createView(container, { me, rivalName, level, now, onSubmit }) {
     message,
     update(next) {
       match = next
-      if (!playable() || (to !== undefined && match.edges[edgeBetween(from, to)])) clearSelection()
+      if (!playable() || (to !== undefined && match.edges[board.edgeBetween(from, to)])) clearSelection()
       draw()
     },
-    clock(ms) {
-      const seconds = Math.ceil(Math.max(0, ms) / 1000)
+    // Contrarellotge: temps que queda. Fins que s'acabe: temps que portem.
+    clock() {
+      const ms = settings.minutes
+        ? match.deadline - Math.max(now(), match.startedAt)
+        : Math.min(now(), match.deadline) - match.startedAt
+      const seconds = (settings.minutes ? Math.ceil : Math.floor)(Math.max(0, ms) / 1000)
       $('#clock').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
     },
   }

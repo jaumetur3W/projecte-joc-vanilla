@@ -1,4 +1,4 @@
--- Multijugador. Executar sencer en el SQL Editor, després de 01-profiles.sql.
+-- Multijugador. S'aplica automàticament en fer push a main (.github/workflows/deploy.yml).
 --
 -- Com es guarda una partida:
 --   games: les lletres del tauler, les opcions, qui juga i quan ha començat.

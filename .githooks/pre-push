@@ -1,0 +1,7 @@
+#!/bin/sh
+# No es puja res si els tests no passen en local.
+echo "Passant els tests abans de pujar..."
+npm run coverage || {
+  echo "Els tests fallen: push cancel·lat."
+  exit 1
+}

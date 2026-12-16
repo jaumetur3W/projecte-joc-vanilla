@@ -1,0 +1,47 @@
+# CI/CD de TRIVOX. En cada push a main:
+#   1. es passen els tests (amb el 100% de cobertura obligatori)
+#   2. només si passen, s'apliquen a Supabase les migracions noves
+# El frontend el publica Vercel pel seu compte (vegeu vercel.json), que també
+# passa els tests abans de construir.
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run coverage
+      - run: npm run build
+
+  supabase:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: supabase-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Aplicar les migracions noves
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Falta el secret SUPABASE_DB_URL (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          npx --yes supabase@3.6.0 db push --remote="$SUPABASE_DB_URL" --yes

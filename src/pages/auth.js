@@ -16,9 +16,15 @@ function page(title, action, withUsername) {
   return (container) => {
     container.innerHTML = `
       <form class="auth card">
-        <h2>${title}</h2>
+        <div class="auth-head">
+          <span class="auth-badge" aria-hidden="true">
+            <svg viewBox="0 0 32 32"><path d="M16 5 28 26H4Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="16" cy="5" r="3" fill="#f9a8c9"/><circle cx="4" cy="26" r="3" fill="#a5d8f3"/><circle cx="28" cy="26" r="3" fill="#c4a7f5"/></svg>
+          </span>
+          <h2>${title}</h2>
+          <p class="auth-sub">${withUsername ? 'Crea tu cuenta para jugar online y guardar tus victorias' : 'Accede para crear o unirte a partidas online'}</p>
+        </div>
         <label>Nombre de usuario
-          <input name="username" required autocomplete="username"
+          <input name="username" required autocomplete="username" placeholder="Ej. jugador_12"
             ${withUsername ? 'pattern="[A-Za-z0-9_]{3,20}" title="De 3 a 20: letras sin acentos, números o _"' : ''} />
         </label>
         <label>Contraseña
@@ -26,9 +32,9 @@ function page(title, action, withUsername) {
         </label>
         <button>${title}</button>
         <p role="alert"></p>
-        <p>${withUsername
-          ? '¿Ya tienes cuenta? <a href="#/login">Entra</a>'
-          : '¿No tienes cuenta? <a href="#/register">Regístrate</a>'}</p>
+        <p class="auth-switch">${withUsername
+          ? '¿Ya tienes cuenta? <a href="#/login">Entra aquí</a>'
+          : '¿No tienes cuenta? <a href="#/register">Regístrate gratis</a>'}</p>
       </form>`
     const form = container.querySelector('form')
     form.addEventListener('submit', async (event) => {

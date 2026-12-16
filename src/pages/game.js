@@ -31,6 +31,7 @@ export function game(container, param) {
     const winner = leader(match)
     view.message(winner === ME ? '¡Has ganado!' : winner === BOT ? 'Gana el bot.' : 'Empate.')
     container.querySelector('#again').hidden = false
+    container.querySelector('#end-actions').hidden = false
   }
 
   function updateClock() {
@@ -69,7 +70,12 @@ export function game(container, param) {
   async function start() {
     const mine = ++generation
     stopTimers()
-    container.innerHTML = '<div id="stage"></div><button id="again" hidden>Jugar otra vez</button>'
+    container.innerHTML = `
+      <div id="stage"></div>
+      <div id="end-actions" class="actions end-actions" hidden>
+        <button id="again" hidden>Jugar otra vez</button>
+        <a class="btn ghost" href="#/">Cambiar opciones</a>
+      </div>`
     container.querySelector('#again').addEventListener('click', start)
     view = createView(container.querySelector('#stage'), {
       me: ME, rivalName: `Bot ${BOT_LEVELS[level].label}`, settings, now: () => Date.now(), onSubmit: submit,

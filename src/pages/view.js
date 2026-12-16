@@ -2,12 +2,13 @@
 // contra el bot i la partida online. No sap d'on venen les jugades.
 import { BOARDS } from '../game/board.js'
 import { isFinished } from '../game/match.js'
+import { normalize } from '../game/words.js'
 import { describeSettings } from './options.js'
 
 export const ERRORS = {
   'match-finished': 'La partida ha terminado.',
   'edge-taken': 'Esa línea ya está cogida.',
-  'too-short': `Esa palabra es demasiado corta.`,
+  'too-short': 'Esa palabra es demasiado corta.',
   'wrong-start': 'No empieza por la primera letra.',
   'wrong-end': 'No termina por la segunda letra.',
   'not-in-dictionary': 'Esa palabra no está en el diccionario.',
@@ -17,8 +18,17 @@ export const ERRORS = {
   network: 'No hay conexión con el servidor.',
 }
 
+const ERROR_TEXTS = new Set(Object.values(ERRORS))
 const SCALE = 100
-const MARGIN = 45
+const MARGIN = 48
+
+function inferTone(text) {
+  if (!text) return 'info'
+  if (ERROR_TEXTS.has(text) || text.startsWith('No se ha podido')) return 'error'
+  if (text.includes('Triángulo') || text.includes('¡Has ganado!')) return 'bonus'
+  if (text.includes(': +') || text === '¡Ya!') return 'success'
+  return 'info'
+}
 
 // onSubmit({ from, to, text }) ha de tornar (o resoldre a) true si la jugada s'ha fet.
 // now() torna l'hora de la partida en ms.
@@ -28,34 +38,146 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
     const { x, y } = board.position(node)
     return [x * SCALE + MARGIN, y * SCALE + MARGIN]
   }
-  const trianglePoints = (sides) =>
-    [...new Set(sides.flatMap((e) => board.edges[e]))].map((n) => point(n).join(',')).join(' ')
+  const triangleNodes = (sides) => [...new Set(sides.flatMap((e) => board.edges[e]))]
+  const trianglePoints = (sides) => triangleNodes(sides).map((n) => point(n).join(',')).join(' ')
+  const triangleCenter = (sides) => {
+    const pts = triangleNodes(sides).map(point)
+    const cx = pts.reduce((s, [x]) => s + x, 0) / pts.length
+    const cy = pts.reduce((s, [, y]) => s + y, 0) / pts.length
+    return [cx, cy]
+  }
+
+  const vw = 2 * board.radius * SCALE + 2 * MARGIN
+  const vh = board.radius * Math.sqrt(3) * SCALE + 2 * MARGIN
+
   container.innerHTML = `
     <div class="game">
       <div class="hud">
-        <span class="yo">Tú <b id="my-points">0</b></span>
-        <span id="clock"></span>
-        <span class="bot"><b id="rival-points">0</b> <span id="rival-name"></span></span>
+        <div class="player-card yo" id="hud-me">
+          <div class="player-meta">
+            <span class="player-dot" aria-hidden="true"></span>
+            <span class="player-name">Tú</span>
+            <span class="tri-pill" id="my-tris" title="Triángulos cerrados">▲ 0</span>
+          </div>
+          <b id="my-points">0</b>
+        </div>
+        <div class="clock-pill" id="clock-wrap">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="6.8" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M10 7.5v3.5l2.3 1.4M8 2.4h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          <span id="clock">--:--</span>
+        </div>
+        <div class="player-card bot" id="hud-rival">
+          <b id="rival-points">0</b>
+          <div class="player-meta">
+            <span class="tri-pill" id="rival-tris" title="Triángulos cerrados">▲ 0</span>
+            <span class="player-name" id="rival-name"></span>
+            <span class="player-dot" aria-hidden="true"></span>
+          </div>
+        </div>
       </div>
-      <p class="level-tag">${describeSettings(settings)}</p>
-      <svg id="board" viewBox="0 0 ${2 * board.radius * SCALE + 2 * MARGIN} ${board.radius * Math.sqrt(3) * SCALE + 2 * MARGIN}"></svg>
+
+      <div class="balance-wrap" aria-hidden="true">
+        <div class="balance-bar">
+          <div class="balance-me" id="bar-me" style="width: 50%"></div>
+          <div class="balance-rival" id="bar-rival" style="width: 50%"></div>
+        </div>
+        <div class="board-meta">
+          <span class="level-tag">${describeSettings(settings)}</span>
+          <span class="tris-left" id="tris-left">${board.triangles.length} triángulos libres</span>
+        </div>
+      </div>
+
+      <div class="board-tray">
+        <svg id="board" viewBox="0 0 ${vw} ${vh}" role="img" aria-label="Tablero hexagonal de letras"></svg>
+      </div>
+
       <form id="form">
-        <span id="prompt"></span>
-        <input id="word" autocomplete="off" spellcheck="false" disabled />
-        <button disabled>Enviar</button>
+        <div id="prompt" class="prompt-area">
+          <span class="prompt-hint">1. Toca una letra</span>
+        </div>
+        <div class="word-input-wrap">
+          <input id="word" autocomplete="off" spellcheck="false" placeholder="Elige dos letras vecinas" disabled />
+          <span id="word-meter" class="word-meter" hidden>0/${settings.minLength}</span>
+        </div>
+        <button type="button" id="clear-sel" class="icon-btn" title="Cancelar selección (Esc)" aria-label="Cancelar selección" hidden>✕</button>
+        <button type="submit" id="send-btn" disabled>Enviar</button>
       </form>
-      <p id="message" role="status"></p>
+      <p id="message" role="status" data-tone="info"></p>
     </div>`
+
   const $ = (selector) => container.querySelector(selector)
+  const svgEl = $('#board')
   const input = $('#word')
+  const promptEl = $('#prompt')
+  const meterEl = $('#word-meter')
+  const clearBtn = $('#clear-sel')
+  const sendBtn = $('#send-btn')
+  const msgEl = $('#message')
   $('#rival-name').textContent = rivalName
+
+  // Build static SVG geometry once so CSS transitions and animations work smoothly.
+  const triMarkup = board.triangles.map((sides, i) => {
+    const [cx, cy] = triangleCenter(sides)
+    return `<g class="tri-group" data-tri="${i}">
+      <polygon class="triangle" points="${trianglePoints(sides)}" />
+      <path class="tri-crest" d="M${cx} ${cy - 7} L${cx + 2.2} ${cy - 2.2} L${cx + 7} ${cy} L${cx + 2.2} ${cy + 2.2} L${cx} ${cy + 7} L${cx - 2.2} ${cy + 2.2} L${cx - 7} ${cy} L${cx - 2.2} ${cy - 2.2} Z" />
+    </g>`
+  }).join('')
+
+  const edgeMarkup = board.edges.map(([a, b], i) => {
+    const [x1, y1] = point(a)
+    const [x2, y2] = point(b)
+    return `<g class="edge-group" data-edge="${i}">
+      <line class="edge-hit" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />
+      <line class="edge" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />
+      <title></title>
+    </g>`
+  }).join('')
+
+  const nodeMarkup = board.nodes.map((node, idx) => {
+    const [x, y] = point(node)
+    return `<g class="node color-${idx % 4}" data-node="${node}">
+      <circle class="node-ring" cx="${x}" cy="${y}" r="33" />
+      <circle class="node-shadow" cx="${x}" cy="${y + 3.5}" r="26.5" />
+      <circle class="node-face" cx="${x}" cy="${y}" r="26.5" />
+      <path class="node-gloss" d="M${x - 15} ${y - 11} A 19 19 0 0 1 ${x + 15} ${y - 11}" />
+      <text class="node-letter" x="${x}" y="${y}"></text>
+      <g class="node-badge" transform="translate(${x + 18}, ${y - 18})">
+        <circle r="9" />
+        <text y="0.5"></text>
+      </g>
+    </g>`
+  }).join('')
+
+  svgEl.innerHTML = `
+    <g class="layer-triangles">${triMarkup}</g>
+    <g class="layer-edges">${edgeMarkup}</g>
+    <g class="layer-guide">
+      <g class="dir-arrow" visibility="hidden">
+        <path class="chev c1" d="M-13 -4 L-8.5 0 L-13 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path class="chev c2" d="M-2.2 -4 L2.3 0 L-2.2 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path class="chev c3" d="M8.6 -4 L13.1 0 L8.6 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+    </g>
+    <g class="layer-nodes">${nodeMarkup}</g>`
+
+  const triEls = [...svgEl.querySelectorAll('.tri-group')]
+  const edgeEls = [...svgEl.querySelectorAll('.edge-group')]
+  const nodeEls = new Map([...svgEl.querySelectorAll('.node')].map((el) => [Number(el.dataset.node), el]))
+  const dirArrow = svgEl.querySelector('.dir-arrow')
+
   let match, from, to
   let sending = false
+  let prevTriangles = Array(board.triangles.length).fill(null)
 
   const playable = () => match && now() < match.deadline && !isFinished(match, now())
   const side = (owner) => (owner == null ? '' : owner === me ? 'yo' : 'bot')
-  const message = (text) => {
-    $('#message').textContent = text
+
+  function message(text) {
+    msgEl.textContent = text
+    msgEl.dataset.tone = inferTone(text)
+    msgEl.classList.remove('pop-msg')
+    void msgEl.offsetWidth
+    if (text) msgEl.classList.add('pop-msg')
   }
 
   function clearSelection() {
@@ -63,32 +185,137 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
     input.value = ''
   }
 
-  function draw() {
-    let svg = ''
-    board.triangles.forEach((sides, i) => {
-      svg += `<polygon class="triangle ${side(match.triangles[i])}" points="${trianglePoints(sides)}" />`
-    })
-    const selected = to === undefined ? -1 : board.edgeBetween(from, to)
-    board.edges.forEach(([a, b], i) => {
-      const [x1, y1] = point(a)
-      const [x2, y2] = point(b)
-      svg += `<line class="edge ${side(match.edges[i]?.owner)} ${i === selected ? 'selected' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`
-    })
-    for (const node of board.nodes) {
-      const [x, y] = point(node)
-      const cls = node === from ? 'from' : node === to ? 'to' : ''
-      svg += `<g class="node ${cls}" data-node="${node}">
-        <circle cx="${x}" cy="${y}" r="27" />
-        <text x="${x}" y="${y}">${match.letters[node]}</text></g>`
+  function updateMeter() {
+    if (to === undefined || !match) {
+      meterEl.hidden = true
+      return
     }
-    $('#board').innerHTML = svg
+    const word = normalize(input.value)
+    const len = word.length
+    const startOk = word[0] === match.letters[from]
+    const endOk = word.at(-1) === match.letters[to]
+    const readyToSend = len >= settings.minLength && startOk && endOk
+    meterEl.hidden = false
+    meterEl.textContent = `${len}/${settings.minLength}`
+    meterEl.classList.toggle('ok', readyToSend)
+  }
+
+  function renderPrompt() {
+    if (!match || from === undefined) {
+      promptEl.innerHTML = '<span class="prompt-hint">1. Toca una letra</span>'
+      input.placeholder = 'Elige dos letras vecinas'
+      return
+    }
+    const startL = match.letters[from]
+    if (to === undefined) {
+      promptEl.innerHTML = `
+        <span class="tile tile-from">${startL}</span>
+        <span class="prompt-arrow">→</span>
+        <span class="tile tile-empty" title="Elige una letra vecina">?</span>`
+      input.placeholder = `Elige vecina de ${startL}`
+      return
+    }
+    const endL = match.letters[to]
+    promptEl.innerHTML = `
+      <span class="tile tile-from">${startL}</span>
+      <span class="prompt-arrow">→</span>
+      <span class="tile tile-to">${endL}</span>`
+    input.placeholder = `${startL}···${endL} (mín. ${settings.minLength})`
+  }
+
+  function draw() {
+    let myTriCount = 0
+    let rivalTriCount = 0
+    board.triangles.forEach((_, i) => {
+      const owner = match.triangles[i]
+      if (owner === me) myTriCount++
+      else if (owner != null) rivalTriCount++
+
+      const group = triEls[i]
+      const poly = group.querySelector('.triangle')
+      const ownerCls = side(owner)
+      poly.className.baseVal = `triangle ${ownerCls}`
+      group.classList.toggle('claimed', owner != null)
+      group.classList.toggle('yo', owner === me)
+      group.classList.toggle('bot', owner != null && owner !== me)
+
+      if (prevTriangles[i] == null && owner != null) {
+        group.classList.remove('just-claimed')
+        void group.offsetWidth
+        group.classList.add('just-claimed')
+      }
+      prevTriangles[i] = owner
+    })
+
+    const selected = to === undefined ? -1 : board.edgeBetween(from, to)
+    const candidateNodes = new Set()
+
+    board.edges.forEach(([a, b], i) => {
+      const edgeData = match.edges[i]
+      const ownerCls = side(edgeData?.owner)
+      const isCandidate = from !== undefined && to === undefined && !edgeData && (a === from || b === from)
+      if (isCandidate) candidateNodes.add(a === from ? b : a)
+
+      const group = edgeEls[i]
+      const line = group.querySelector('.edge')
+      const title = group.querySelector('title')
+      line.className.baseVal = `edge ${ownerCls}${i === selected ? ' selected' : ''}${isCandidate ? ' candidate' : ''}`
+      title.textContent = edgeData
+        ? `${edgeData.word} (${edgeData.owner === me ? 'Tú' : rivalName})`
+        : ''
+    })
+
+    if (selected !== -1) {
+      const [x1, y1] = point(from)
+      const [x2, y2] = point(to)
+      const mx = (x1 + x2) / 2
+      const my = (y1 + y2) / 2
+      const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI
+      dirArrow.setAttribute('transform', `translate(${mx}, ${my}) rotate(${angle})`)
+      dirArrow.setAttribute('visibility', 'visible')
+    } else {
+      dirArrow.setAttribute('visibility', 'hidden')
+    }
+
+    for (const node of board.nodes) {
+      const el = nodeEls.get(node)
+      el.querySelector('.node-letter').textContent = match.letters[node]
+      const isFrom = node === from
+      const isTo = node === to
+      const isCand = candidateNodes.has(node)
+      const isDimmed = from !== undefined && to === undefined && !isFrom && !isCand
+
+      el.classList.toggle('from', isFrom)
+      el.classList.toggle('to', isTo)
+      el.classList.toggle('candidate', isCand)
+      el.classList.toggle('dimmed', isDimmed)
+      el.querySelector('.node-badge text').textContent = isFrom ? '1' : isTo ? '2' : ''
+    }
+
     let rival = 0
     for (const [id, points] of Object.entries(match.points)) if (id !== me) rival = points
-    $('#my-points').textContent = match.points[me]
+    const mine = match.points[me]
+    $('#my-points').textContent = mine
     $('#rival-points').textContent = rival
-    const ready = to !== undefined && playable() && !sending
-    input.disabled = $('#form button').disabled = !ready
-    $('#prompt').textContent = ready ? `${match.letters[from]} … ${match.letters[to]}` : ''
+    $('#my-tris').textContent = `▲ ${myTriCount}`
+    $('#rival-tris').textContent = `▲ ${rivalTriCount}`
+    $('#hud-me').classList.toggle('leading', mine > rival)
+    $('#hud-rival').classList.toggle('leading', rival > mine)
+
+    const totalPts = mine + rival
+    const myShare = totalPts === 0 ? 50 : Math.round((mine / totalPts) * 100)
+    $('#bar-me').style.width = `${myShare}%`
+    $('#bar-rival').style.width = `${100 - myShare}%`
+
+    const freeTris = board.triangles.length - myTriCount - rivalTriCount
+    $('#tris-left').textContent = freeTris === 1 ? '1 triángulo libre' : `${freeTris} triángulos libres`
+
+    const isPlayable = playable()
+    const ready = to !== undefined && isPlayable && !sending
+    input.disabled = sendBtn.disabled = !ready
+    clearBtn.hidden = from === undefined || !isPlayable || sending
+    renderPrompt()
+    updateMeter()
     if (ready) input.focus()
   }
 
@@ -107,6 +334,20 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
       else to = node
     }
     draw()
+  })
+
+  clearBtn.addEventListener('click', () => {
+    if (!playable() || sending) return
+    clearSelection()
+    draw()
+  })
+
+  input.addEventListener('input', updateMeter)
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && from !== undefined && !sending) {
+      clearSelection()
+      draw()
+    }
   })
 
   $('#form').addEventListener('submit', async (event) => {
@@ -129,11 +370,14 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
     },
     // Contrarellotge: temps que queda. Fins que s'acabe: temps que portem.
     clock() {
+      if (!match) return
       const ms = settings.minutes
         ? match.deadline - Math.max(now(), match.startedAt)
         : Math.min(now(), match.deadline) - match.startedAt
       const seconds = (settings.minutes ? Math.ceil : Math.floor)(Math.max(0, ms) / 1000)
       $('#clock').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+      const urgent = Boolean(settings.minutes) && seconds <= 15 && playable()
+      $('#clock-wrap').classList.toggle('urgent', urgent)
     },
   }
 }

@@ -29,7 +29,14 @@ export function match(container, id) {
   let shownMoves = -1
   const now = () => Date.now() + offset
 
-  container.innerHTML = '<p>Cargando partida...</p>'
+  container.innerHTML = `
+    <div class="card status-card">
+      <div class="loader-tri" aria-hidden="true">
+        <svg viewBox="0 0 40 36"><polygon points="20,4 36,32 4,32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
+      </div>
+      <h2>Cargando partida...</h2>
+      <p class="hint">Preparando el tablero y el diccionario.</p>
+    </div>`
 
   // Només una petició a la vegada; si arriba un avís mentrestant, se'n fa una altra després.
   function sync() {
@@ -56,7 +63,12 @@ export function match(container, id) {
     const data = await db.getGame(id)
     if (left) return
     if (!data) {
-      container.innerHTML = '<p>Esta partida ya no existe.</p><p><a href="#/">Volver</a></p>'
+      container.innerHTML = `
+        <div class="card status-card">
+          <h2>Esta partida ya no existe</h2>
+          <p class="hint">Es posible que el anfitrión haya salido o la partida haya caducado.</p>
+          <div class="actions"><a class="btn" href="#/">Volver al inicio</a></div>
+        </div>`
       stop()
       return
     }
@@ -85,9 +97,16 @@ export function match(container, id) {
   function showWaiting() {
     waiting = true
     container.innerHTML = `
-      <h1>Esperando rival...</h1>
-      <p>Tu partida sale en la página de inicio de los demás. No cierres esta pantalla.</p>
-      <p><a href="#/">Cancelar</a></p>`
+      <div class="card status-card">
+        <div class="loader-tri pulse" aria-hidden="true">
+          <svg viewBox="0 0 40 36"><polygon points="20,4 36,32 4,32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
+        </div>
+        <h1>Esperando rival...</h1>
+        <p class="hint">Tu partida ya aparece en la página de inicio de los demás jugadores. No cierres esta pantalla.</p>
+        <div class="actions">
+          <a class="btn ghost" href="#/">Cancelar partida</a>
+        </div>
+      </div>`
   }
 
   async function submit({ from, to, text }) {
@@ -135,6 +154,12 @@ export function match(container, id) {
         view.update(state)
         const winner = leader(state)
         view.message(winner === null ? 'Empate.' : winner === user.id ? '¡Has ganado!' : 'Has perdido.')
+        if (!container.querySelector('.end-actions')) {
+          const actions = document.createElement('div')
+          actions.className = 'actions end-actions'
+          actions.innerHTML = '<a class="btn" href="#/">Volver al inicio</a>'
+          container.append(actions)
+        }
       }, 800)
     } else if (container.querySelector('#message')?.textContent.startsWith('Empieza en')) {
       view.message('¡Ya!')

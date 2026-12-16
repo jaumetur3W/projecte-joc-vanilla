@@ -11,14 +11,25 @@ import { match } from './pages/match.js'
 const nav = document.querySelector('nav')
 function renderNav() {
   const user = auth.currentUser()
+  const [route = ''] = location.hash.replace(/^#\/?/, '').split('/')
+  const active = (name) => (route === name ? ' class="active" aria-current="page"' : '')
   nav.innerHTML = `
-    <a href="#/">Inicio</a>
-    <a href="#/game">Jugar</a>
+    <div class="nav-links">
+      <a href="#/"${active('')}>Inicio</a>
+      <a href="#/game"${active('game')}>Jugar</a>
+    </div>
     ${user
-      ? '<span id="username"></span><a href="#/" id="logout">Salir</a>'
-      : '<a href="#/login">Entrar</a><a href="#/register">Registrarse</a>'}`
+      ? `<div class="nav-user">
+          <span class="user-pill"><span class="avatar-dot" aria-hidden="true"></span><span id="username"></span></span>
+          <a href="#/" id="logout" class="nav-logout">Salir</a>
+        </div>`
+      : `<div class="nav-auth">
+          <a href="#/login"${active('login')}>Entrar</a>
+          <a href="#/register" class="nav-cta${route === 'register' ? ' active' : ''}"${route === 'register' ? ' aria-current="page"' : ''}>Registrarse</a>
+        </div>`}`
   if (user) {
     nav.querySelector('#username').textContent = user.username
+    nav.querySelector('.avatar-dot').textContent = (user.username[0] ?? '?').toUpperCase()
     nav.querySelector('#logout').addEventListener('click', async () => {
       await auth.signOut()
       renderNav()

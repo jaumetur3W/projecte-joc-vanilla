@@ -23,6 +23,10 @@ describe('cada operació crida la seua funció', () => {
       { p_id: 'g1', p_from: 2, p_to: 3, p_word: 'ZASCANDIL', p_rarity: 4, p_extra: 42 }],
     ['waitingGames', [], 'waiting_games', {}],
     ['ranking', [], 'ranking', {}],
+    ['startSpeedrun', [], 'start_speedrun', {}],
+    ['speedrunMove', ['r1', { from: 2, to: 3, word: 'ALBA' }], 'speedrun_move',
+      { p_id: 'r1', p_from: 2, p_to: 3, p_word: 'ALBA' }],
+    ['speedrunRanking', [], 'speedrun_ranking', {}],
   ])('%s -> %s', async (method, args, name, body) => {
     await db[method](...args)
     expect(fetchFn).toHaveBeenCalledWith(`https://test/rest/v1/rpc/${name}`, {

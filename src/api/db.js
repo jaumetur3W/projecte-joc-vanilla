@@ -47,5 +47,9 @@ export function createDb({ url, key, fetchFn, auth }) {
       }),
     waitingGames: () => rpc('waiting_games'),
     ranking: () => rpc('ranking'),
+    startSpeedrun: () => rpc('start_speedrun'),
+    speedrunMove: (id, { from, to, word }) =>
+      rpc('speedrun_move', { p_id: id, p_from: from, p_to: to, p_word: word }),
+    speedrunRanking: () => rpc('speedrun_ranking'),
   }
 }

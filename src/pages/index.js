@@ -5,15 +5,7 @@ import { BOARDS, generateLetters } from '../game/board.js'
 import { DEFAULTS, SIZES } from '../game/settings.js'
 import { optionsForm, readOptions } from './options.js'
 import pairs from '../game/pairs.json'
-
-function emptyItem(text) {
-  const li = document.createElement('li')
-  li.className = 'empty'
-  const span = document.createElement('span')
-  span.textContent = text
-  li.append(span)
-  return li
-}
+import { emptyItem, speedItem } from './lists.js'
 
 function waitingItem(game, canJoin, onJoin) {
   const li = document.createElement('li')
@@ -126,6 +118,14 @@ export function home(container) {
       </section>
 
       <div class="home-side">
+        <section class="card speed-home">
+          <div class="card-head">
+            <h2>Speedrun semanal</h2>
+            <span class="card-sub">Mejores tiempos</span>
+          </div>
+          <ol id="speed-ranking" class="list"><li class="empty"><span>Cargando...</span></li></ol>
+          <a class="btn btn-primary" href="#/speedrun">Jugar speedrun</a>
+        </section>
         <section class="card">
           <div class="card-head">
             <h2>Partidas en espera</h2>
@@ -188,6 +188,20 @@ export function home(container) {
     }
   }
 
+  async function loadSpeedruns() {
+    try {
+      const { rows } = await db.speedrunRanking()
+      if (left) return
+      $('#speed-ranking').replaceChildren(...(rows.length
+        ? rows.filter((row) => row.pos <= 5 || row.me).map(speedItem)
+        : [emptyItem('Nadie lo ha terminado todavía.')]))
+    } catch (error) {
+      console.error(error)
+      if (!left) $('#speed-ranking').replaceChildren(emptyItem('No se ha podido cargar.'))
+    }
+  }
+
+  loadSpeedruns()
   load()
   const timer = setInterval(load, 4000)
   return () => {

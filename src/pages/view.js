@@ -47,7 +47,8 @@ export function formatMoveMessage(move) {
 
 // onSubmit({ from, to, text }) ha de tornar (o resoldre a) true si la jugada s'ha fet.
 // now() torna l'hora de la partida en ms.
-export function createView(container, { me, rivalName, settings, now, onSubmit }) {
+// Amb solo ({ clockText }) no hi ha rival: el marcador compta línies i el text del rellotge el posa la pàgina.
+export function createView(container, { me, rivalName = '', settings, now, onSubmit, solo }) {
   const board = BOARDS[settings.size]
   const point = (node) => {
     const { x, y } = board.position(node)
@@ -66,12 +67,12 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
   const vh = board.radius * Math.sqrt(3) * SCALE + 2 * MARGIN
 
   container.innerHTML = `
-    <div class="game">
+    <div class="game${solo ? ' solo' : ''}">
       <div class="hud">
         <div class="player-card yo" id="hud-me">
           <div class="player-meta">
             <span class="player-dot" aria-hidden="true"></span>
-            <span class="player-name">Tú</span>
+            <span class="player-name">${solo ? 'Líneas' : 'Tú'}</span>
             <span class="tri-pill" id="my-tris" title="Triángulos cerrados">▲ 0</span>
           </div>
           <b id="my-points">0</b>
@@ -330,7 +331,7 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
     let rival = 0
     for (const [id, points] of Object.entries(match.points)) if (id !== me) rival = points
     const mine = match.points[me]
-    $('#my-points').textContent = mine
+    $('#my-points').textContent = solo ? `${match.edges.filter(Boolean).length}/${board.edges.length}` : mine
     $('#rival-points').textContent = rival
     $('#my-tris').textContent = `▲ ${myTriCount}`
     $('#rival-tris').textContent = `▲ ${rivalTriCount}`
@@ -406,6 +407,10 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
     // Contrarellotge: temps que queda. Fins que s'acabe: temps que portem.
     clock() {
       if (!match) return
+      if (solo) {
+        $('#clock').textContent = solo.clockText()
+        return
+      }
       const current = now()
       const ms = settings.minutes
         ? match.deadline - Math.max(current, match.startedAt)

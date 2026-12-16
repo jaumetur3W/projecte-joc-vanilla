@@ -7,6 +7,7 @@ import { home } from './pages/index.js'
 import { login, register } from './pages/auth.js'
 import { game } from './pages/game.js'
 import { match } from './pages/match.js'
+import { speedrun } from './pages/speedrun.js'
 
 const nav = document.querySelector('nav')
 function renderNav() {
@@ -17,6 +18,7 @@ function renderNav() {
     <div class="nav-links">
       <a href="#/"${active('')}>Inicio</a>
       <a href="#/game"${active('game')}>Jugar</a>
+      <a href="#/speedrun"${active('speedrun')}>Speedrun</a>
     </div>
     ${user
       ? `<div class="nav-user">
@@ -40,6 +42,6 @@ window.addEventListener('hashchange', renderNav)
 renderNav()
 
 startRouter(
-  { '/': home, '/game': game, '/match': match, '/login': login, '/register': register },
+  { '/': home, '/game': game, '/match': match, '/speedrun': speedrun, '/login': login, '/register': register },
   document.querySelector('#app'),
 )

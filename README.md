@@ -66,6 +66,15 @@ Nivells del bot:
 - **Difícil:** més ràpid, i evita deixar triangles amb dos costats posats.
 - **Expert:** com el difícil, molt més ràpid i amb més vocabulari.
 
+### Speedrun semanal
+
+Mode per a una persona: cal dibuixar les 12 línies del tauler xicotet en el menor temps possible, amb paraules de 4 lletres o més i sense repetir-ne.
+
+- El tauler és **el mateix per a tots** i canvia cada dilluns (hora d'Espanya).
+- Es pot intentar les vegades que es vulga. En el ranking setmanal compta el millor temps de cadascú.
+- **El temps el mesura el servidor**, des de la fi del compte arrere fins que arriba la dotzena línia.
+- En acabar es genera una imatge amb el temps i la posició, per a compartir-la o descarregar-la. No ensenya lletres ni paraules, per a no donar la solució.
+
 ## Arquitectura
 
 | Part | Tecnologia |
@@ -85,6 +94,7 @@ src/
 │   ├── score.js        puntuació
 │   ├── settings.js     opcions de partida
 │   ├── bot.js          rival simulat
+│   ├── speedrun.js     mode speedrun
 │   ├── online.js       reconstrucció d'una partida a partir de les jugades
 │   └── dictionary.js   càrrega del diccionari
 ├── api/         Comunicació amb Supabase
@@ -92,7 +102,7 @@ src/
 │   ├── db.js           crides a les funcions de Postgres (REST)
 │   └── realtime.js     client de Realtime (WebSocket, protocol Phoenix)
 ├── pages/       Interfície: inici, login i registre, partida
-├── router.js    Rutes amb hash (#/, #/login, #/game, #/match/:id)
+├── router.js    Rutes amb hash (#/, #/login, #/game, #/match/:id, #/speedrun)
 └── main.js      Punt d'entrada
 supabase/migrations/   Esquema de la base de dades, versionat
 public/dict/           Diccionari, un fitxer per lletra inicial
@@ -195,9 +205,19 @@ El nom públic de cada jugador. Es crea automàticament amb un trigger quan alg�
 
 El **ranking tampoc es guarda**: la funció `ranking()` el calcula a partir de les partides acabades.
 
+### Speedrun: `speedrun_boards`, `speedruns` i `speedrun_moves`
+
+| Taula | Contingut |
+|---|---|
+| `speedrun_boards` | 104 taulers preparats. La setmana decidix quin toca |
+| `speedruns` | Un intent: `player`, `week` (el dilluns de la setmana), `started_at` i `finished_at`. El temps és la diferència entre les dues hores, posades per Postgres |
+| `speedrun_moves` | Les línies d'un intent: `run_id`, `from_node`, `to_node`, `word` |
+
+El ranking setmanal es calcula amb el millor intent acabat de cada jugador en la setmana actual. No cal esborrar res els dilluns.
+
 ### Funcions
 
-El navegador no escriu mai en `games` ni `moves`. Les dues taules tenen RLS activat i cap policy, i tot passa per estes funcions:
+El navegador no escriu mai en `games` ni `moves`. Totes les taules de joc tenen RLS activat i cap policy, i tot passa per estes funcions:
 
 | Funció | Què fa |
 |---|---|
@@ -209,6 +229,9 @@ El navegador no escriu mai en `games` ni `moves`. Les dues taules tenen RLS acti
 | `play_move` | Valida i guarda una jugada |
 | `waiting_games` | Partides en espera, per a la portada |
 | `ranking` | Els 20 millors jugadors |
+| `start_speedrun` | Obri un intent i torna el tauler de la setmana |
+| `speedrun_move` | Valida i guarda una línia. Amb la dotzena, tanca l'intent i torna el temps |
+| `speedrun_ranking` | Els 20 millors temps de la setmana, més el de qui ho pregunta |
 
 `play_move` bloqueja la fila de la partida (`SELECT ... FOR UPDATE`). Així, **si dos jugadors reclamen la mateixa línia en el mateix instant, Postgres decidix qui ha arribat primer** i a l'altre li torna `edge-taken`.
 
@@ -248,7 +271,7 @@ npm test            # passar els tests
 npm run coverage    # tests + informe de cobertura
 ```
 
-151 tests unitaris amb Vitest. La lògica del joc (`src/game/`) i la comunicació amb el servidor (`src/api/`) tenen un **100% de cobertura** en sentències, branques, funcions i línies, i està configurat com a mínim obligatori en [`vite.config.js`](vite.config.js): si baixa, els tests fallen. La interfície no es testa.
+170 tests unitaris amb Vitest. La lògica del joc (`src/game/`) i la comunicació amb el servidor (`src/api/`) tenen un **100% de cobertura** en sentències, branques, funcions i línies, i està configurat com a mínim obligatori en [`vite.config.js`](vite.config.js): si baixa, els tests fallen. La interfície no es testa.
 
 | Fitxer de test | Què comprova | Com |
 |---|---|---|
@@ -259,6 +282,7 @@ npm run coverage    # tests + informe de cobertura
 | `settings.test.js` | Opcions vàlides i duracions | Taules de casos |
 | `bot.test.js` | Els quatre nivells del bot | L'atzar es passa com a paràmetre, per a fer-lo predictible |
 | `online.test.js` | Reconstrucció d'una partida | Llistes de jugades, incloses invàlides i fora de temps |
+| `speedrun.test.js` | Regles del speedrun, format del temps i de la setmana | Ompli un tauler sencer i comprova que no acaba abans de la dotzena línia |
 | `dictionary.test.js` | Càrrega del diccionari | `fetch` fals, incloent l'error 404 |
 | `auth.test.js` | Registre, login, logout, renovació del token | `fetch`, `localStorage` i rellotge falsos. Inclou errors de xarxa, 4xx i 5xx |
 | `db.test.js` | Cada crida a la base de dades | `fetch` fals: es comprova URL, capçaleres, cos i errors |

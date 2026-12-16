@@ -25,3 +25,8 @@ nav a { color: var(--text); }
 #word { flex: 1; min-width: 0; padding: .6rem; font-size: 1.1rem; text-transform: uppercase; }
 button { padding: .6rem 1rem; font-size: 1rem; }
 #message { min-height: 1.5em; }
+.auth { display: flex; flex-direction: column; gap: 1rem; max-width: 320px; margin: 0 auto; text-align: left; }
+.auth label { display: flex; flex-direction: column; gap: .35rem; }
+.auth input { padding: .6rem; font-size: 1rem; }
+.auth [role=alert] { color: var(--bot); margin: 0; min-height: 1.5em; }
+#username { font-weight: 600; }

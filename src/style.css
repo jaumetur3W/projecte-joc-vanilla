@@ -1,0 +1,27 @@
+:root { --me: #2563eb; --bot: #e11d48; --line: #d4d4d8; --text: #18181b; }
+body { margin: 0; font-family: system-ui, sans-serif; color: var(--text); background: #fafafa; }
+nav { display: flex; gap: 1rem; justify-content: center; padding: .75rem; }
+nav a { color: var(--text); }
+#app { max-width: 560px; margin: 0 auto; padding: 0 1rem; text-align: center; }
+.hud { display: flex; justify-content: space-between; align-items: center; font-size: 1.25rem; }
+.hud .yo { color: var(--me); }
+.hud .bot { color: var(--bot); }
+#clock { font-variant-numeric: tabular-nums; font-weight: 600; }
+#board { width: 100%; max-height: 62vh; user-select: none; }
+.triangle { fill: transparent; transition: fill .3s; }
+.triangle.yo { fill: color-mix(in srgb, var(--me) 25%, transparent); }
+.triangle.bot { fill: color-mix(in srgb, var(--bot) 25%, transparent); }
+.edge { stroke: var(--line); stroke-width: 2; stroke-dasharray: 3 6; }
+.edge.yo, .edge.bot { stroke-width: 6; stroke-dasharray: none; stroke-linecap: round; }
+.edge.yo { stroke: var(--me); }
+.edge.bot { stroke: var(--bot); }
+.edge.selected { stroke: #f59e0b; stroke-width: 6; stroke-dasharray: none; }
+.node { cursor: pointer; }
+.node circle { fill: white; stroke: #a1a1aa; stroke-width: 2; }
+.node text { font-size: 28px; font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.node.from circle, .node.to circle { fill: #fde68a; stroke: #f59e0b; stroke-width: 3; }
+#form { display: flex; gap: .5rem; align-items: center; }
+#prompt { min-width: 3.5rem; font-weight: 600; }
+#word { flex: 1; min-width: 0; padding: .6rem; font-size: 1.1rem; text-transform: uppercase; }
+button { padding: .6rem 1rem; font-size: 1rem; }
+#message { min-height: 1.5em; }

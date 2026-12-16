@@ -1,5 +1,8 @@
-// Pàgines provisionals. S'ompliran en les fases 3, 4 i 5.
-export const home = () => '<h1>Ranking y partidas en espera</h1>'
-export const game = () => '<h1>Partida</h1>'
-export const login = () => '<h1>Entrar</h1>'
-export const register = () => '<h1>Registrarse</h1>'
+// Pàgines provisionals. S'ompliran en les fases de Supabase.
+const placeholder = (html) => (container) => {
+  container.innerHTML = html
+}
+
+export const home = placeholder('<h1>Triángulos de palabras</h1><p><a href="#/game">Jugar contra el bot</a></p><p>Aquí irán el ranking y las partidas en espera.</p>')
+export const login = placeholder('<h1>Entrar</h1>')
+export const register = placeholder('<h1>Registrarse</h1>')

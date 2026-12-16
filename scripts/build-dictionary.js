@@ -5,15 +5,18 @@
 //   freqüències: github.com/hermitdave/FrequencyWords, content/2018/es/es_50k.txt (CC BY-SA 4.0)
 //
 // Eixida:
-//   public/dict/<lletra>.json  -> 4 strings, una per raresa, paraules separades per espais
+//   public/dict/<lletra>.json  -> 5 strings, una per raresa (4 = palabreja rara), paraules separades per espais
 //   src/game/pairs.json        -> { "AO": 123 }: quantes paraules conegudes comencen per A i acaben en O
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { normalize, MIN_LENGTH } from '../src/game/words.js'
 import { fileFor } from '../src/game/dictionary.js'
+import palabrejas from '../src/game/palabrejas.json' with { type: 'json' }
 
 const frequencyFile = process.argv[2]
 if (!frequencyFile) throw new Error('Ús: node scripts/build-dictionary.js ruta/a/es_50k.txt')
+
+const palabrejasSet = new Set(palabrejas.map(normalize))
 
 const rank = new Map()
 readFileSync(frequencyFile, 'utf8').split('\n').forEach((line, i) => {
@@ -22,6 +25,7 @@ readFileSync(frequencyFile, 'utf8').split('\n').forEach((line, i) => {
 })
 
 function rarityOf(word) {
+  if (palabrejasSet.has(word)) return 4
   const r = rank.get(word)
   if (r === undefined) return 3
   if (r < 5000) return 0
@@ -29,17 +33,18 @@ function rarityOf(word) {
   return 2
 }
 
-const words = new Set(
-  createRequire(import.meta.url)('an-array-of-spanish-words')
+const words = new Set([
+  ...createRequire(import.meta.url)('an-array-of-spanish-words')
     .map(normalize)
     .filter((w) => w.length >= MIN_LENGTH && /^[A-ZÑ]+$/.test(w)),
-)
+  ...palabrejasSet,
+])
 
 const files = {}
 const pairs = {}
 for (const word of [...words].sort()) {
   const rarity = rarityOf(word)
-  ;(files[word[0]] ??= [[], [], [], []])[rarity].push(word)
+  ;(files[word[0]] ??= [[], [], [], [], []])[rarity].push(word)
   if (rarity < 3) {
     const key = word[0] + word.at(-1)
     pairs[key] = (pairs[key] ?? 0) + 1

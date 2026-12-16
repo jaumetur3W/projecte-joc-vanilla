@@ -3,9 +3,10 @@ import { BOARDS } from '../../src/game/board.js'
 import { DEFAULTS } from '../../src/game/settings.js'
 import { buildMatch } from '../../src/game/online.js'
 
-const { triangles, edges } = BOARDS.medium
+const { triangles, edges, nodes } = BOARDS.medium
 const [a, b, c] = [...new Set(triangles[0].flatMap((e) => edges[e]))]
-const letters = Array(25).fill('A')
+const letters = Array(25).fill(null)
+for (const n of nodes) letters[n] = 'A'
 const dictionary = new Map(['ALBA', 'ALDA', 'ALFA'].map((w) => [w, 0]))
 const game = (moves) => ({
   letters, settings: DEFAULTS, players: [{ id: 'h' }, { id: 'g' }], startedAt: 0, moves,
@@ -29,5 +30,9 @@ describe('buildMatch', () => {
   })
   it('ignora una jugada feta fora de temps', () => {
     expect(buildMatch(game([move('h', a, b, 'ALBA', 999_999)]), dictionary).points.h).toBe(0)
+  })
+  it('respecta els punts del servidor quan arriben a la jugada', () => {
+    const match = buildMatch(game([{ ...move('h', a, b, 'ALBA'), points: 123 }]), dictionary)
+    expect(match.points.h).toBe(123)
   })
 })

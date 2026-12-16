@@ -1,7 +1,8 @@
 // Dibuix del tauler, el marcador i el formulari. El fan servir la partida
 // contra el bot i la partida online. No sap d'on venen les jugades.
 import { BOARDS } from '../game/board.js'
-import { isFinished } from '../game/match.js'
+import { isFinished, isGoldenActive } from '../game/match.js'
+import { PALABREJA_RARITY } from '../game/score.js'
 import { normalize } from '../game/words.js'
 import { describeSettings } from './options.js'
 
@@ -25,9 +26,23 @@ const MARGIN = 48
 function inferTone(text) {
   if (!text) return 'info'
   if (ERROR_TEXTS.has(text) || text.startsWith('No se ha podido')) return 'error'
-  if (text.includes('Triángulo') || text.includes('¡Has ganado!')) return 'bonus'
+  if (
+    text.includes('Triángulo') ||
+    text.includes('Palabreja') ||
+    text.includes('Letra de oro') ||
+    text.includes('¡Has ganado!')
+  ) return 'bonus'
   if (text.includes(': +') || text === '¡Ya!') return 'success'
   return 'info'
+}
+
+export function formatMoveMessage(move) {
+  const tags = []
+  if (move.rarity === PALABREJA_RARITY) tags.push('¡Palabreja rara!')
+  if (move.golden) tags.push('¡Letra de oro!')
+  if (move.triangles.length) tags.push(`¡Triángulo${move.triangles.length > 1 ? 's' : ''}!`)
+  if (tags.length) return `${tags.join(' ')} ${move.word}: +${move.points}`
+  return `${move.word}: +${move.points}`
 }
 
 // onSubmit({ from, to, text }) ha de tornar (o resoldre a) true si la jugada s'ha fet.
@@ -102,6 +117,7 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
         <button type="submit" id="send-btn" disabled>Enviar</button>
       </form>
       <p id="message" role="status" data-tone="info"></p>
+      <div id="result-slot"></div>
     </div>`
 
   const $ = (selector) => container.querySelector(selector)
@@ -141,6 +157,10 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
       <circle class="node-face" cx="${x}" cy="${y}" r="26.5" />
       <path class="node-gloss" d="M${x - 15} ${y - 11} A 19 19 0 0 1 ${x + 15} ${y - 11}" />
       <text class="node-letter" x="${x}" y="${y}"></text>
+      <g class="node-star" transform="translate(${x - 18}, ${y - 18})">
+        <circle r="9" />
+        <text y="0.5">★</text>
+      </g>
       <g class="node-badge" transform="translate(${x + 18}, ${y - 18})">
         <circle r="9" />
         <text y="0.5"></text>
@@ -167,6 +187,8 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
 
   let match, from, to
   let sending = false
+  let lastGoldenActive = false
+  let goldenAnnounced = false
   let prevTriangles = Array(board.triangles.length).fill(null)
 
   const playable = () => match && now() < match.deadline && !isFinished(match, now())
@@ -207,19 +229,28 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
       return
     }
     const startL = match.letters[from]
+    const goldenNow = isGoldenActive(match, now())
+    const usesGolden = goldenNow && (from === match.goldenNode || to === match.goldenNode)
+    const goldTag = usesGolden ? '<span class="gold-tag" title="Bonus Letra de Oro">+50 ★</span>' : ''
     if (to === undefined) {
       promptEl.innerHTML = `
-        <span class="tile tile-from">${startL}</span>
+        <span class="tile tile-from"></span>
         <span class="prompt-arrow">→</span>
-        <span class="tile tile-empty" title="Elige una letra vecina">?</span>`
+        <span class="tile tile-empty" title="Elige una letra vecina">?</span>
+        ${goldTag}`
+      // Les lletres venen de qui ha creat la partida: mai dins d'innerHTML.
+      promptEl.querySelector('.tile-from').textContent = startL
       input.placeholder = `Elige vecina de ${startL}`
       return
     }
     const endL = match.letters[to]
     promptEl.innerHTML = `
-      <span class="tile tile-from">${startL}</span>
+      <span class="tile tile-from"></span>
       <span class="prompt-arrow">→</span>
-      <span class="tile tile-to">${endL}</span>`
+      <span class="tile tile-to"></span>
+      ${goldTag}`
+    promptEl.querySelector('.tile-from').textContent = startL
+    promptEl.querySelector('.tile-to').textContent = endL
     input.placeholder = `${startL}···${endL} (mín. ${settings.minLength})`
   }
 
@@ -277,6 +308,8 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
       dirArrow.setAttribute('visibility', 'hidden')
     }
 
+    const goldenNow = isGoldenActive(match, now())
+    lastGoldenActive = goldenNow
     for (const node of board.nodes) {
       const el = nodeEls.get(node)
       el.querySelector('.node-letter').textContent = match.letters[node]
@@ -284,11 +317,13 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
       const isTo = node === to
       const isCand = candidateNodes.has(node)
       const isDimmed = from !== undefined && to === undefined && !isFrom && !isCand
+      const isGolden = goldenNow && node === match.goldenNode
 
       el.classList.toggle('from', isFrom)
       el.classList.toggle('to', isTo)
       el.classList.toggle('candidate', isCand)
       el.classList.toggle('dimmed', isDimmed)
+      el.classList.toggle('golden', isGolden)
       el.querySelector('.node-badge text').textContent = isFrom ? '1' : isTo ? '2' : ''
     }
 
@@ -371,13 +406,73 @@ export function createView(container, { me, rivalName, settings, now, onSubmit }
     // Contrarellotge: temps que queda. Fins que s'acabe: temps que portem.
     clock() {
       if (!match) return
+      const current = now()
       const ms = settings.minutes
-        ? match.deadline - Math.max(now(), match.startedAt)
-        : Math.min(now(), match.deadline) - match.startedAt
+        ? match.deadline - Math.max(current, match.startedAt)
+        : Math.min(current, match.deadline) - match.startedAt
       const seconds = (settings.minutes ? Math.ceil : Math.floor)(Math.max(0, ms) / 1000)
       $('#clock').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
       const urgent = Boolean(settings.minutes) && seconds <= 15 && playable()
       $('#clock-wrap').classList.toggle('urgent', urgent)
+
+      const goldenNow = isGoldenActive(match, current)
+      if (goldenNow !== lastGoldenActive) {
+        draw()
+        if (goldenNow && !goldenAnnounced) {
+          goldenAnnounced = true
+          message('¡Letra de oro activa! Úsala para +50 pts extra')
+        }
+      }
+    },
+    showResult(winner) {
+      if (!match) return
+      const myPoints = match.points[me] ?? 0
+      let rivalPoints = 0
+      for (const [id, pts] of Object.entries(match.points)) if (id !== me) rivalPoints = pts
+      const myTris = match.triangles.filter((owner) => owner === me).length
+      const rivalTris = match.triangles.filter((owner) => owner != null && owner !== me).length
+      const myMoves = match.history.filter((m) => m.player === me)
+      const best = myMoves.reduce((top, cur) => (!top || cur.points > top.points ? cur : top), null)
+
+      const outcome = winner === me ? 'win' : winner === null ? 'draw' : 'lose'
+      const diff = Math.abs(myPoints - rivalPoints)
+      const title = outcome === 'win'
+        ? '¡Has ganado!'
+        : outcome === 'draw'
+          ? '¡Empate perfecto!'
+          : `Gana ${rivalName}`
+      const sub = outcome === 'win'
+        ? diff > 0 ? `Victoria por ${diff} puntos de ventaja` : '¡Has dominado el tablero!'
+        : outcome === 'draw'
+          ? 'Habéis clavado exactamente la misma puntuación'
+          : `Te quedaste a ${diff} puntos. ¡La revancha es tuya!`
+
+      const confetti = outcome === 'win'
+        ? `<div class="confetti" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>`
+        : ''
+
+      const slot = $('#result-slot')
+      slot.innerHTML = `
+        <section class="result-banner ${outcome}" aria-live="polite">
+          ${confetti}
+          <div class="result-icon" aria-hidden="true">
+            ${outcome === 'win'
+              ? '<svg viewBox="0 0 36 36"><path d="M9 11h18v5a9 9 0 0 1-18 0v-5Z" fill="#ffe38a" stroke="#e09f1f" stroke-width="2.2"/><path d="M9 13H5.5a2.5 2.5 0 0 0 0 5H9M27 13h3.5a2.5 2.5 0 0 1 0 5H27M18 25v5M12 30h12" fill="none" stroke="#e09f1f" stroke-width="2.2" stroke-linecap="round"/></svg>'
+              : outcome === 'draw'
+                ? '<svg viewBox="0 0 36 36"><circle cx="13" cy="18" r="7" fill="#a5d8f3" stroke="#2f86ad" stroke-width="2"/><circle cx="23" cy="18" r="7" fill="#f9a8c9" fill-opacity=".85" stroke="#cf4f84" stroke-width="2"/></svg>'
+                : '<svg viewBox="0 0 36 36"><path d="M18 6l4 8 8.5 1.2-6.2 6 1.5 8.5L18 25.5l-7.8 4.2 1.5-8.5-6.2-6L14 14l4-8Z" fill="#f9d2e3" stroke="#cf4f84" stroke-width="2" stroke-linejoin="round"/></svg>'}
+          </div>
+          <h2 class="result-title"></h2>
+          <p class="result-sub"></p>
+          <div class="result-stats">
+            <div class="stat-box"><small>Marcador</small><b>${myPoints} – ${rivalPoints}</b></div>
+            <div class="stat-box"><small>Triángulos</small><b>▲ ${myTris} – ${rivalTris}</b></div>
+            <div class="stat-box"><small>Tus palabras</small><b>${myMoves.length}</b></div>
+            ${best ? `<div class="stat-box best"><small>Mejor palabra</small><b>${best.word} (+${best.points})</b></div>` : ''}
+          </div>
+        </section>`
+      slot.querySelector('.result-title').textContent = title
+      slot.querySelector('.result-sub').textContent = sub
     },
   }
 }

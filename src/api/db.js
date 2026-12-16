@@ -40,8 +40,11 @@ export function createDb({ url, key, fetchFn, auth }) {
     pingGame: (id) => rpc('ping_game', { p_id: id }),
     joinGame: (id) => rpc('join_game', { p_id: id }),
     getGame: (id) => rpc('get_game', { p_id: id }),
-    playMove: (id, { from, to, word, rarity }) =>
-      rpc('play_move', { p_id: id, p_from: from, p_to: to, p_word: word, p_rarity: rarity }),
+    playMove: (id, { from, to, word, rarity, extra = 0 }) =>
+      rpc('play_move', {
+        p_id: id, p_from: from, p_to: to, p_word: word, p_rarity: rarity,
+        ...(extra ? { p_extra: extra } : {}),
+      }),
     waitingGames: () => rpc('waiting_games'),
     ranking: () => rpc('ranking'),
   }

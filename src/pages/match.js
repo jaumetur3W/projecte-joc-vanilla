@@ -2,10 +2,11 @@
 // (quan arriba un avís pel WebSocket i, per si es perd, cada 3 segons) i es pinta.
 import { auth } from '../auth.js'
 import { db, connect } from '../backend.js'
-import { createMove, isFinished, leader } from '../game/match.js'
+import { createMove, isFinished, leader, TRIANGLE_POINTS } from '../game/match.js'
 import { buildMatch } from '../game/online.js'
 import { loadDictionary } from '../game/dictionary.js'
-import { createView, ERRORS } from './view.js'
+import { PALABREJA_RARITY, POINTS_PER_LETTER, RARITY_BONUS } from '../game/score.js'
+import { createView, ERRORS, formatMoveMessage } from './view.js'
 
 const POLL_MS = 3000
 const PING_MS = 10_000
@@ -119,15 +120,18 @@ export function match(container, id) {
       view.message(ERRORS[result.reason])
       return false
     }
-    const { word, points } = result.move
+    const { word, rarity, triangles, points } = result.move
+    const base = word.length * POINTS_PER_LETTER + triangles.length * TRIANGLE_POINTS +
+      (rarity < PALABREJA_RARITY ? RARITY_BONUS[rarity] : 0)
+    const extra = points - base
     try {
-      await db.playMove(id, { from, to, word, rarity: dictionary.get(word) })
+      await db.playMove(id, { from, to, word, rarity, extra })
     } catch (error) {
       view.message(ERRORS[error.code] ?? 'No se ha podido enviar. Inténtalo otra vez.')
       await sync()
       return false
     }
-    view.message(`${word}: +${points}`)
+    view.message(formatMoveMessage(result.move))
     channel.poke()
     await sync()
     return true
@@ -154,6 +158,7 @@ export function match(container, id) {
         view.update(state)
         const winner = leader(state)
         view.message(winner === null ? 'Empate.' : winner === user.id ? '¡Has ganado!' : 'Has perdido.')
+        view.showResult(winner)
         if (!container.querySelector('.end-actions')) {
           const actions = document.createElement('div')
           actions.className = 'actions end-actions'

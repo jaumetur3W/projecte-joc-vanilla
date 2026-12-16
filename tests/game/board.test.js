@@ -32,7 +32,8 @@ describe.each([
       expect(l).toHaveLength(board.cells)
       l.forEach((letter, i) => expect(letter !== null).toBe(board.nodes.includes(i)))
       for (const [a, b] of board.edges) {
-        expect((pairs[l[a] + l[b]] ?? 0) + (pairs[l[b] + l[a]] ?? 0)).toBeGreaterThanOrEqual(5)
+        expect(l[a]).not.toBe(l[b])
+        expect((pairs[l[a] + l[b]] ?? 0) + (pairs[l[b] + l[a]] ?? 0)).toBeGreaterThanOrEqual(50)
       }
     }
   })

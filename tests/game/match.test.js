@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { BOARDS } from '../../src/game/board.js'
 import { DEFAULTS } from '../../src/game/settings.js'
-import { createMatch, createMove, applyMove, isFinished, leader } from '../../src/game/match.js'
+import { createMatch, createMove, applyMove, isFinished, isGoldenActive, leader } from '../../src/game/match.js'
+import { GOLDEN_BONUS } from '../../src/game/score.js'
 
 const { edges: EDGES, triangles: TRIANGLES, nodes: NODES } = BOARDS.medium
 // Un triangle qualsevol, amb A, O i S en els seus tres nodes.
@@ -137,5 +138,63 @@ describe('final i guanyador', () => {
   ])('%i a %i -> %s', (ana, biel, winner) => {
     match.points = { ana, biel }
     expect(leader(match)).toBe(winner)
+  })
+})
+
+describe('lletra d’or', () => {
+  it('apareix en un node i moment aleatori cap al final del temps', () => {
+    const timed = createMatch({ letters, players: ['ana', 'biel'], startedAt: 0, settings: DEFAULTS, random: () => 0 })
+    expect(timed.goldenNode).toBe(NODES[0])
+    expect(timed.goldenAt).toBe(117_000)
+
+    const untimed = createMatch({
+      letters, players: ['ana', 'biel'], startedAt: 0, settings: { ...DEFAULTS, minutes: 0 }, random: () => 0,
+    })
+    expect(untimed.goldenAt).toBe(45_000)
+  })
+
+  it('dona punts extra una sola vegada quan s’usa el node d’or actiu', () => {
+    const goldIndex = NODES.indexOf(n1)
+    const goldMatch = createMatch({
+      letters, players: ['ana', 'biel'], startedAt: 0, settings: DEFAULTS, random: () => goldIndex / NODES.length,
+    })
+    expect(isGoldenActive(goldMatch, 1000)).toBe(false)
+    expect(isGoldenActive(goldMatch, goldMatch.goldenAt)).toBe(true)
+
+    const other = createMove(goldMatch, { player: 'biel', from: n2, to: n3, text: 'ojos', dictionary, now: goldMatch.goldenAt })
+    expect(other.move.golden).toBe(false)
+
+    const hit = createMove(goldMatch, { player: 'ana', from: n1, to: n2, text: 'abrazo', dictionary, now: goldMatch.goldenAt })
+    expect(hit.move.golden).toBe(true)
+    expect(hit.move.points).toBe(60 + GOLDEN_BONUS)
+    applyMove(goldMatch, hit.move)
+
+    expect(goldMatch.goldenUsed).toBe(true)
+    expect(isGoldenActive(goldMatch, goldMatch.goldenAt + 1000)).toBe(false)
+
+    const next = createMove(goldMatch, { player: 'biel', from: n1, to: n3, text: 'alas', dictionary, now: goldMatch.goldenAt + 1000 })
+    expect(next.move.golden).toBe(false)
+    expect(next.move.points).toBe(40)
+  })
+
+  it('també activa el bonus d’or quan el node d’or és el destí', () => {
+    const goldIndex = NODES.indexOf(n2)
+    const goldMatch = createMatch({
+      letters, players: ['ana', 'biel'], startedAt: 0, settings: DEFAULTS, random: () => goldIndex / NODES.length,
+    })
+    const hit = createMove(goldMatch, { player: 'ana', from: n1, to: n2, text: 'abrazo', dictionary, now: goldMatch.goldenAt })
+    expect(hit.move.golden).toBe(true)
+    expect(hit.move.points).toBe(60 + GOLDEN_BONUS)
+  })
+
+  it('no s’activa si totes les arestes del node d’or ja estan ocupades', () => {
+    const goldIndex = NODES.indexOf(n1)
+    const goldMatch = createMatch({
+      letters, players: ['ana', 'biel'], startedAt: 0, settings: DEFAULTS, random: () => goldIndex / NODES.length,
+    })
+    EDGES.forEach(([a, b], i) => {
+      if (a === n1 || b === n1) goldMatch.edges[i] = { owner: 'ana', word: `W${i}` }
+    })
+    expect(isGoldenActive(goldMatch, goldMatch.goldenAt)).toBe(false)
   })
 })

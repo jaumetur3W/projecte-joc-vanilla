@@ -64,8 +64,8 @@ export const BOARDS = Object.fromEntries(
 // pairs: { "AO": 123 }. random: funció com Math.random.
 const POOL = 'AAAAAAEEEEEEOOOOOSSSSRRRLLLNNNDDCCTTMMPI'
 
-export function generateLetters(board, pairs, random, minWords = 5, maxAttempts = 5000) {
-  const ok = (a, b) => (pairs[a + b] ?? 0) + (pairs[b + a] ?? 0) >= minWords
+export function generateLetters(board, pairs, random, minWords = 50, maxAttempts = 5000) {
+  const ok = (a, b) => a !== b && (pairs[a + b] ?? 0) + (pairs[b + a] ?? 0) >= minWords
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const letters = Array(board.cells).fill(null)
     const complete = board.nodes.every((node) => {

@@ -5,7 +5,7 @@ import { createMatch, createMove, applyMove, isFinished, leader } from '../game/
 import { chooseMove, BOT_LEVELS } from '../game/bot.js'
 import { loadDictionary } from '../game/dictionary.js'
 import pairs from '../game/pairs.json'
-import { createView, ERRORS } from './view.js'
+import { createView, ERRORS, formatMoveMessage } from './view.js'
 
 const ME = 'yo'
 const BOT = 'bot'
@@ -30,6 +30,7 @@ export function game(container, param) {
     view.update(match)
     const winner = leader(match)
     view.message(winner === ME ? '¡Has ganado!' : winner === BOT ? 'Gana el bot.' : 'Empate.')
+    view.showResult(winner)
     container.querySelector('#again').hidden = false
     container.querySelector('#end-actions').hidden = false
   }
@@ -44,7 +45,9 @@ export function game(container, param) {
       const move = chooseMove(match, { player: BOT, dictionary, now: Date.now(), random: Math.random, level })
       if (move) {
         applyMove(match, move)
-        view.message(`El bot ha puesto ${move.word}`)
+        view.message(move.golden
+          ? `¡El bot cogió la Letra de oro! ${move.word} (+${move.points})`
+          : `El bot ha puesto ${move.word} (+${move.points})`)
         view.update(match)
       }
       if (isFinished(match, Date.now())) finish()
@@ -59,10 +62,7 @@ export function game(container, param) {
       return false
     }
     applyMove(match, result.move)
-    const closed = result.move.triangles.length
-    view.message(closed
-      ? `¡Triángulo${closed > 1 ? 's' : ''}! +${result.move.points}`
-      : `${result.move.word}: +${result.move.points}`)
+    view.message(formatMoveMessage(result.move))
     if (isFinished(match, Date.now())) finish()
     return true
   }

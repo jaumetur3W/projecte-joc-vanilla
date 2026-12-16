@@ -19,6 +19,8 @@ describe('cada operació crida la seua funció', () => {
     ['getGame', ['g1'], 'get_game', { p_id: 'g1' }],
     ['playMove', ['g1', { from: 2, to: 3, word: 'ALBA', rarity: 1 }], 'play_move',
       { p_id: 'g1', p_from: 2, p_to: 3, p_word: 'ALBA', p_rarity: 1 }],
+    ['playMove', ['g1', { from: 2, to: 3, word: 'ZASCANDIL', rarity: 4, extra: 42 }], 'play_move',
+      { p_id: 'g1', p_from: 2, p_to: 3, p_word: 'ZASCANDIL', p_rarity: 4, p_extra: 42 }],
     ['waitingGames', [], 'waiting_games', {}],
     ['ranking', [], 'ranking', {}],
   ])('%s -> %s', async (method, args, name, body) => {

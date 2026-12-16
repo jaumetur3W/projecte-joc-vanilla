@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { scoreWord } from '../../src/game/score.js'
+import { scoreWord, PALABREJA_RARITY, PALABREJA_BONUS } from '../../src/game/score.js'
 
 describe('scoreWord', () => {
   it.each([
@@ -23,5 +23,11 @@ describe('scoreWord', () => {
 
   it('amb les mateixes lletres, val més la més rara', () => {
     expect(scoreWord('RAMO', 2)).toBeGreaterThan(scoreWord('AMOR', 0))
+  })
+
+  it('les palabrejas raras donen una puntuació aleatòria dins del rang', () => {
+    const [min, max] = PALABREJA_BONUS
+    expect(scoreWord('ZASCANDIL', PALABREJA_RARITY, () => 0)).toBe(90 + min)
+    expect(scoreWord('ZASCANDIL', PALABREJA_RARITY, () => 0.9999)).toBe(90 + max)
   })
 })

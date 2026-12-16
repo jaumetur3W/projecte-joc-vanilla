@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { createAuth } from '../../src/api/auth.js'
+import { createAuth, emailFor } from '../../src/api/auth.js'
 
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body })
 const tokens = {
@@ -23,47 +23,47 @@ beforeEach(() => {
 
 describe('registre i login', () => {
   it('signUp envia el nom d’usuari i guarda la sessió', async () => {
-    expect(await auth.signUp({ email: 'a@a.es', password: '123456', username: 'ana' })).toEqual(session)
+    expect(await auth.signUp({ password: '123456', username: 'ana' })).toEqual(session)
     expect(fetchFn).toHaveBeenCalledWith('https://test/auth/v1/signup', {
       method: 'POST',
       headers: { apikey: 'pk', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'a@a.es', password: '123456', data: { username: 'ana' } }),
+      body: JSON.stringify({ email: 'ana@users.trivox.app', password: '123456', data: { username: 'ana' } }),
     })
     expect(auth.currentUser()).toEqual(session.user)
   })
 
   it('signIn demana un token amb la contrasenya', async () => {
-    await auth.signIn({ email: 'a@a.es', password: '123456' })
+    await auth.signIn({ username: 'ana', password: '123456' })
     expect(fetchFn.mock.calls[0][0]).toBe('https://test/auth/v1/token?grant_type=password')
   })
 
   it('passa el codi d’error de Supabase', async () => {
     fetchFn.mockResolvedValue(reply(400, { error_code: 'invalid_credentials', msg: 'Invalid' }))
-    await expect(auth.signIn({})).rejects.toMatchObject({ code: 'invalid_credentials', status: 400, message: 'Invalid' })
+    await expect(auth.signIn({ username: 'ana', password: '123456' })).rejects.toMatchObject({ code: 'invalid_credentials', status: 400, message: 'Invalid' })
     expect(auth.currentUser()).toBeNull()
   })
 
   it('aguanta una resposta d’error que no és JSON', async () => {
     fetchFn.mockResolvedValue({ ok: false, status: 502, json: async () => { throw new SyntaxError() } })
-    await expect(auth.signIn({})).rejects.toMatchObject({ code: 'unknown', message: 'HTTP 502' })
+    await expect(auth.signIn({ username: 'ana', password: '123456' })).rejects.toMatchObject({ code: 'unknown', message: 'HTTP 502' })
   })
 
   it('distingeix quan no hi ha connexió', async () => {
     fetchFn.mockRejectedValue(new TypeError('Failed to fetch'))
-    await expect(auth.signIn({})).rejects.toMatchObject({ code: 'network' })
+    await expect(auth.signIn({ username: 'ana', password: '123456' })).rejects.toMatchObject({ code: 'network' })
   })
 })
 
 describe('signOut', () => {
   it('esborra la sessió i avisa el servidor amb el token', async () => {
-    await auth.signIn({})
+    await auth.signIn({ username: 'ana', password: '123456' })
     await auth.signOut()
     expect(auth.currentUser()).toBeNull()
     expect(fetchFn.mock.calls[1][1].headers.Authorization).toBe('Bearer acc')
   })
 
   it('esborra la sessió encara que el servidor falle', async () => {
-    await auth.signIn({})
+    await auth.signIn({ username: 'ana', password: '123456' })
     fetchFn.mockRejectedValue(new Error())
     await auth.signOut()
     expect(auth.currentUser()).toBeNull()
@@ -77,7 +77,7 @@ describe('signOut', () => {
 
 describe('getSession', () => {
   beforeEach(async () => {
-    await auth.signIn({})
+    await auth.signIn({ username: 'ana', password: '123456' })
     fetchFn.mockClear()
   })
 
@@ -120,3 +120,9 @@ describe('getSession', () => {
     expect(await auth.getSession()).toBeNull()
   })
 })
+
+it.each([
+  ['ana', 'ana@users.trivox.app'],
+  ['AnA', 'ana@users.trivox.app'],
+  ['vell@correu.es', 'vell@correu.es'],
+])('emailFor(%s) -> %s', (input, email) => expect(emailFor(input)).toBe(email))

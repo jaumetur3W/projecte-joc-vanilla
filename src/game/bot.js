@@ -5,7 +5,7 @@ import { createMove } from './match.js'
 
 export function chooseMove(match, { player, dictionary, now, random }) {
   // Només paraules conegudes (raresa 0 o 1), que si no és injust.
-  const known = [...dictionary].filter(([, rarity]) => rarity < 2).map(([word]) => word)
+  const known = [...dictionary].filter(([word, rarity]) => rarity < 2 && word.length >= match.minLength).map(([word]) => word)
   const moves = []
   for (const [a, b] of EDGES) {
     for (const [from, to] of [[a, b], [b, a]]) {

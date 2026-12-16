@@ -28,6 +28,20 @@ describe('createMatch', () => {
   })
 })
 
+describe('nivells', () => {
+  it.each([['easy', true], ['medium', true], ['hard', true]])('%s accepta ABRAZO', (level, ok) => {
+    match = createMatch({ letters, players: ['ana', 'biel'], startedAt: 0, level })
+    expect(move('ana', n1, n2, 'abrazo').ok).toBe(ok)
+  })
+  it.each(['medium', 'hard'])('%s rebutja una paraula de 4 lletres', (level) => {
+    match = createMatch({ letters, players: ['ana', 'biel'], startedAt: 0, level })
+    expect(move('ana', n2, n3, 'ojos').reason).toBe('too-short')
+  })
+  it('rebutja un nivell que no existix', () => {
+    expect(() => createMatch({ letters, players: ['ana', 'biel'], startedAt: 0, level: 'x' })).toThrow(/Nivell/)
+  })
+})
+
 describe('createMove', () => {
   it('calcula els punts de la paraula', () => {
     expect(move('ana', n1, n2, 'abrazo')).toMatchObject({ ok: true, move: { points: 60, triangles: [] } })

@@ -13,8 +13,8 @@ export function normalize(text) {
 
 // Torna null si la paraula val, o el motiu pel qual no val.
 // word ha d'estar ja normalitzada. dictionary: Map paraula -> raresa (0..3).
-export function validateWord(word, { start, end, dictionary, used }) {
-  if (word.length < MIN_LENGTH) return 'too-short'
+export function validateWord(word, { start, end, dictionary, used, minLength = MIN_LENGTH }) {
+  if (word.length < minLength) return 'too-short'
   if (word[0] !== start) return 'wrong-start'
   if (word.at(-1) !== end) return 'wrong-end'
   if (!dictionary.has(word)) return 'not-in-dictionary'

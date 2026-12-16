@@ -5,6 +5,14 @@
 const KEY = 'session'
 const REFRESH_MARGIN_MS = 30_000
 
+// L'usuari entra amb nom i contrasenya, però Supabase Auth vol un email:
+// en fabriquem un d'intern a partir del nom. Com que els emails no es poden
+// repetir, els noms tampoc (i no distingix majúscules).
+// Si porta @, és un compte antic fet amb email de veritat.
+export function emailFor(username) {
+  return username.includes('@') ? username : `${username.toLowerCase()}@users.trivox.app`
+}
+
 export function createAuth({ url, key, fetchFn, storage, now }) {
   async function post(path, body, token) {
     let response
@@ -51,12 +59,12 @@ export function createAuth({ url, key, fetchFn, storage, now }) {
   }
 
   return {
-    async signUp({ email, password, username }) {
-      return save(await post('signup', { email, password, data: { username } }))
+    async signUp({ username, password }) {
+      return save(await post('signup', { email: emailFor(username), password, data: { username } }))
     },
 
-    async signIn({ email, password }) {
-      return save(await post('token?grant_type=password', { email, password }))
+    async signIn({ username, password }) {
+      return save(await post('token?grant_type=password', { email: emailFor(username), password }))
     },
 
     async signOut() {

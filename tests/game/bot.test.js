@@ -25,6 +25,10 @@ describe('chooseMove', () => {
   it('no usa paraules rares', () => {
     expect(choose(create(), new Map([['ALBA', 2]]))).toBeNull()
   })
+  it('respecta la longitud mínima del nivell', () => {
+    const match = createMatch({ letters, players: ['yo', 'bot'], startedAt: 0, level: 'hard' })
+    expect(choose(match)).toBeNull()
+  })
   it('torna null si totes les paraules estan gastades', () => {
     const match = create()
     match.edges[0] = { owner: 'yo', word: 'ALBA' }

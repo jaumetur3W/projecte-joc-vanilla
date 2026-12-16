@@ -8,14 +8,17 @@
 import { EDGES, TRIANGLES, edgeBetween } from './board.js'
 import { normalize, validateWord } from './words.js'
 import { scoreWord } from './score.js'
+import { LEVELS } from './levels.js'
 
 export const DURATION_MS = 180_000
 export const TRIANGLE_POINTS = 100
 
-export function createMatch({ letters, players, startedAt }) {
+export function createMatch({ letters, players, startedAt, level = 'easy' }) {
   if (players.length !== 2 || players[0] === players[1]) throw new Error('Calen 2 jugadors diferents')
+  if (!(level in LEVELS)) throw new Error(`Nivell desconegut: ${level}`)
   return {
     letters,
+    minLength: LEVELS[level].minLength,
     deadline: startedAt + DURATION_MS,
     edges: Array(EDGES.length).fill(null), // null o { owner, word }
     triangles: Array(TRIANGLES.length).fill(null), // null o id de qui l'ha tancat
@@ -49,6 +52,7 @@ export function createMove(match, { player, from, to, text, dictionary, now }) {
     start: match.letters[from],
     end: match.letters[to],
     dictionary,
+    minLength: match.minLength,
     used: match.edges.filter(Boolean).map((e) => e.word),
   })
   if (reason) return fail(reason)

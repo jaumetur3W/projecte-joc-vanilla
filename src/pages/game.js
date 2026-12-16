@@ -30,7 +30,7 @@ export function game(container, param) {
     view.update(match)
     const winner = leader(match)
     view.message(winner === ME ? '¡Has ganado!' : winner === BOT ? 'Gana el bot.' : 'Empate.')
-    view.showResult(winner)
+    view.showResult(winner, { onAgain: start })
     container.querySelector('#again').hidden = false
     container.querySelector('#end-actions').hidden = false
   }

@@ -379,6 +379,33 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
   })
 
   input.addEventListener('input', updateMeter)
+
+  // En el mòbil, el teclat tapa mitja pantalla i el navegador puja la pàgina per a ensenyar
+  // el camp. Mentre s'escriu, el tauler s'encongix perquè càpia sencer damunt del teclat.
+  if (matchMedia('(pointer: coarse)').matches) {
+    const game = $('.game')
+    const viewport = window.visualViewport
+    let timer
+    const fit = () => {
+      game.style.setProperty('--visible-height', `${viewport.height}px`)
+      clearTimeout(timer)
+      // Després que el navegador haja fet el seu scroll.
+      timer = setTimeout(() => {
+        if (game.classList.contains('typing')) {
+          window.scrollBy(0, $('.hud').getBoundingClientRect().top - viewport.offsetTop - 6)
+        }
+      }, 250)
+    }
+    input.addEventListener('focus', () => {
+      game.classList.add('typing')
+      viewport.addEventListener('resize', fit)
+      fit()
+    })
+    input.addEventListener('blur', () => {
+      game.classList.remove('typing')
+      viewport.removeEventListener('resize', fit)
+    })
+  }
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && from !== undefined && !sending) {
       clearSelection()
@@ -429,7 +456,8 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
         }
       }
     },
-    showResult(winner) {
+    // onAgain: si es passa, el pop-up té un botó per a jugar una altra partida.
+    showResult(winner, { onAgain } = {}) {
       if (!match) return
       const myPoints = match.points[me] ?? 0
       let rivalPoints = 0
@@ -458,6 +486,7 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
 
       const slot = $('#result-slot')
       slot.innerHTML = `
+        <dialog class="result-dialog">
         <section class="result-banner ${outcome}" aria-live="polite">
           ${confetti}
           <div class="result-icon" aria-hidden="true">
@@ -475,9 +504,20 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
             <div class="stat-box"><small>Tus palabras</small><b>${myMoves.length}</b></div>
             ${best ? `<div class="stat-box best"><small>Mejor palabra</small><b>${best.word} (+${best.points})</b></div>` : ''}
           </div>
-        </section>`
+          <div class="actions result-actions">
+            ${onAgain ? '<button type="button" id="result-again" class="btn-primary">Jugar otra vez</button>' : ''}
+            <a class="btn ${onAgain ? 'ghost' : 'btn-primary'}" href="#/">Volver al inicio</a>
+            <button type="button" id="result-close" class="ghost">Ver tablero</button>
+          </div>
+        </section>
+        </dialog>`
+      const dialog = slot.querySelector('dialog')
+      slot.querySelector('#result-close').addEventListener('click', () => dialog.close())
+      slot.querySelector('#result-again')?.addEventListener('click', onAgain)
       slot.querySelector('.result-title').textContent = title
       slot.querySelector('.result-sub').textContent = sub
+      input.blur()
+      dialog.showModal()
     },
   }
 }

@@ -1682,3 +1682,17 @@ input:not([type=radio]):focus {
 .speed-result img { display: block; width: min(15rem, 70%); height: auto; margin: 1rem auto; border-radius: 1.25rem; box-shadow: var(--shadow-soft); }
 .speed-result img[hidden] { display: none; }
 .speed-result .actions { justify-content: center; flex-wrap: wrap; }
+
+/* Resultat de la partida, en un pop-up */
+.result-dialog { padding: 0; border: 0; background: transparent; width: min(30rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); border-radius: 1.75rem; overflow-x: hidden; }
+.result-dialog[open] { animation: result-pop .45s cubic-bezier(.3, 1.45, .5, 1); }
+.result-dialog::backdrop { background: rgb(63 51 83 / .38); backdrop-filter: blur(3px); }
+.result-dialog .result-banner { margin: 0; max-width: none; background-color: var(--panel-solid); }
+.result-actions { justify-content: center; flex-wrap: wrap; margin-top: 1rem; }
+@keyframes result-pop { from { opacity: 0; transform: scale(.75) translateY(1.5rem); } }
+@media (prefers-reduced-motion: reduce) { .result-dialog[open] { animation: none; } }
+
+/* Mòbil amb el teclat obert */
+.game.typing .balance-wrap, .game.typing #message:empty { display: none; }
+.game.typing .board-tray { padding-block: .25rem; }
+.game.typing #board { display: block; width: auto; max-width: 100%; height: auto; max-height: max(9rem, calc(var(--visible-height) - 9.5rem)); margin-inline: auto; }

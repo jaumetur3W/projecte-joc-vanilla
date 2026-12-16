@@ -1,76 +1,70 @@
-// Estat d'una partida i regles de qui guanya.
-// El temps sempre arriba com a paràmetre (now, en ms) en lloc de llegir
-// el rellotge ací: així els tests no han d'esperar 20 segons de veritat.
-import { MODES } from './modes.js'
+// Estat d'una partida i les seues regles.
+// El temps sempre arriba com a paràmetre (now, en ms): així es pot testar.
+//
+// Una jugada es fa en dos passos:
+//   1. createMove valida i calcula la jugada (no modifica res)
+//   2. applyMove la guarda a l'estat
+// En multijugador, el que viatjarà pel WebSocket és la jugada, no el tauler.
+import { EDGES, TRIANGLES, edgeBetween } from './board.js'
 import { normalize, validateWord } from './words.js'
 import { scoreWord } from './score.js'
 
-export const GRACE_MS = 20_000
+export const DURATION_MS = 180_000
+export const TRIANGLE_POINTS = 100
 
-export function createMatch({ mode, bases, dictionary, players, startedAt }) {
-  const config = MODES[mode]
-  if (!config) throw new Error(`Mode desconegut: ${mode}`)
-  if (bases.length !== config.bases) throw new Error(`El mode ${mode} necessita ${config.bases} base(s)`)
+export function createMatch({ letters, players, startedAt }) {
   if (players.length !== 2 || players[0] === players[1]) throw new Error('Calen 2 jugadors diferents')
-
   return {
-    target: config.words,
-    bases: bases.map(normalize),
-    dictionary,
-    deadline: startedAt + config.timeLimitMs,
-    players: Object.fromEntries(players.map((id) => [id, { words: [], points: 0 }])),
-    first: null, // id del primer que completa totes les paraules
-    finished: false,
-    winner: null, // id del guanyador; null amb finished = true és empat
+    letters,
+    deadline: startedAt + DURATION_MS,
+    edges: Array(EDGES.length).fill(null), // null o { owner, word }
+    triangles: Array(TRIANGLES.length).fill(null), // null o id de qui l'ha tancat
+    points: Object.fromEntries(players.map((id) => [id, 0])),
   }
 }
 
-function end(match, winner) {
-  match.finished = true
-  match.winner = winner
+export function isFinished(match, now) {
+  return now >= match.deadline || match.triangles.every((owner) => owner !== null)
 }
 
-// Es crida periòdicament: tanca la partida si s'ha acabat el temps.
-export function tick(match, now) {
-  if (match.finished || now < match.deadline) return
-  if (match.first !== null) return end(match, match.first)
-
-  const [a, b] = Object.keys(match.players)
-  const pa = match.players[a]
-  const pb = match.players[b]
-  const diff = pa.words.length - pb.words.length || pa.points - pb.points
-  end(match, diff > 0 ? a : diff < 0 ? b : null)
+// Id del guanyador, o null si van empatats.
+export function leader(match) {
+  const [[a, pa], [b, pb]] = Object.entries(match.points)
+  if (pa === pb) return null
+  return pa > pb ? a : b
 }
 
-export function submitWord(match, playerId, text, now) {
-  const player = match.players[playerId]
-  if (!player) throw new Error(`Jugador desconegut: ${playerId}`)
+// from i to són nodes, en l'ordre en què s'han seleccionat.
+export function createMove(match, { player, from, to, text, dictionary, now }) {
+  if (!(player in match.points)) throw new Error(`Jugador desconegut: ${player}`)
+  const fail = (reason) => ({ ok: false, reason })
 
-  tick(match, now)
-  if (match.finished) return { ok: false, reason: 'match-finished' }
-  if (match.first === playerId) return { ok: false, reason: 'already-completed' }
+  if (isFinished(match, now)) return fail('match-finished')
+  const edge = edgeBetween(from, to)
+  if (edge === -1) return fail('not-neighbours')
+  if (match.edges[edge]) return fail('edge-taken')
 
   const word = normalize(text)
   const reason = validateWord(word, {
-    bases: match.bases,
-    dictionary: match.dictionary,
-    used: player.words,
+    start: match.letters[from],
+    end: match.letters[to],
+    dictionary,
+    used: match.edges.filter(Boolean).map((e) => e.word),
   })
-  if (reason) return { ok: false, reason }
+  if (reason) return fail(reason)
 
-  const points = scoreWord(word, match.dictionary.get(word))
-  player.words.push(word)
-  player.points += points
+  // Els triangles que tenen esta aresta i les altres dos ja posades.
+  const triangles = []
+  TRIANGLES.forEach((sides, i) => {
+    if (sides.includes(edge) && sides.every((s) => s === edge || match.edges[s])) triangles.push(i)
+  })
+  const points = scoreWord(word, dictionary.get(word)) + triangles.length * TRIANGLE_POINTS
+  return { ok: true, move: { player, edge, word, triangles, points } }
+}
 
-  if (player.words.length === match.target) {
-    if (match.first === null) {
-      match.first = playerId
-      match.deadline = now + GRACE_MS
-    } else {
-      // És el segon i ha arribat a temps: només guanya si té MÉS punts.
-      const beats = player.points > match.players[match.first].points
-      end(match, beats ? playerId : match.first)
-    }
-  }
-  return { ok: true, word, points }
+export function applyMove(match, move) {
+  if (match.edges[move.edge]) throw new Error(`L'aresta ${move.edge} ja està ocupada`)
+  match.edges[move.edge] = { owner: move.player, word: move.word }
+  for (const t of move.triangles) match.triangles[t] = move.player
+  match.points[move.player] += move.points
 }

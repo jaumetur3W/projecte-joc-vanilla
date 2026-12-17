@@ -10,10 +10,12 @@ import { normalize, validateWord } from './words.js'
 import { GOLDEN_BONUS, scoreWord } from './score.js'
 
 export const TRIANGLE_POINTS = 100
+export const MIN_PLAYERS = 2
+export const MAX_PLAYERS = 4
 
 export function createMatch({ letters, players, startedAt, settings = DEFAULTS, random = Math.random }) {
-  if (players.length !== 2 || players[0] === players[1]) {
-    throw new Error('Calen 2 jugadors diferents')
+  if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS || new Set(players).size !== players.length) {
+    throw new Error('Calen de 2 a 4 jugadors diferents')
   }
   if (!validateSettings(settings)) throw new Error('Opcions de partida no vàlides')
   const board = BOARDS[settings.size]
@@ -48,11 +50,21 @@ export function isGoldenActive(match, now) {
     !match.edges[i] && (a === match.goldenNode || b === match.goldenNode))
 }
 
-// Id de qui va guanyant, o null si van empatats.
+// Classificació: de més a menys punts. Els empatats comparteixen lloc (1, 1, 3...).
+export function standings(match) {
+  const rows = Object.entries(match.points)
+    .map(([id, points]) => ({ id, points, triangles: match.triangles.filter((owner) => owner === id).length }))
+    .sort((a, b) => b.points - a.points)
+  rows.forEach((row, i) => {
+    row.rank = i > 0 && row.points === rows[i - 1].points ? rows[i - 1].rank : i + 1
+  })
+  return rows
+}
+
+// Id de qui va guanyant, o null si hi ha un empat dalt de tot.
 export function leader(match) {
-  const [[a, pa], [b, pb]] = Object.entries(match.points)
-  if (pa === pb) return null
-  return pa > pb ? a : b
+  const [first, second] = standings(match)
+  return first.points === second.points ? null : first.id
 }
 
 // from i to són nodes, en l'ordre en què s'han seleccionat.

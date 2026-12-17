@@ -6,7 +6,7 @@
 //
 // Eixida:
 //   public/dict/<lletra>.json  -> 5 strings, una per raresa (4 = palabreja rara), paraules separades per espais
-//   src/game/pairs.json        -> { "AO": 123 }: quantes paraules conegudes comencen per A i acaben en O
+//   src/game/pairs.json        -> { "AO": 123 }: quantes paraules conegudes (de 4 lletres o més) comencen per A i acaben en O
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { normalize, MIN_LENGTH } from '../src/game/words.js'
@@ -15,6 +15,9 @@ import palabrejas from '../src/game/palabrejas.json' with { type: 'json' }
 
 const frequencyFile = process.argv[2]
 if (!frequencyFile) throw new Error('Ús: node scripts/build-dictionary.js ruta/a/es_50k.txt')
+
+// Les de 3 lletres no compten per a generar el tauler: només valen en les partides que les permeten.
+const PAIRS_MIN_LENGTH = 4
 
 const palabrejasSet = new Set(palabrejas.map(normalize))
 
@@ -45,7 +48,7 @@ const pairs = {}
 for (const word of [...words].sort()) {
   const rarity = rarityOf(word)
   ;(files[word[0]] ??= [[], [], [], [], []])[rarity].push(word)
-  if (rarity < 3) {
+  if (rarity < 3 && word.length >= PAIRS_MIN_LENGTH) {
     const key = word[0] + word.at(-1)
     pairs[key] = (pairs[key] ?? 0) + 1
   }

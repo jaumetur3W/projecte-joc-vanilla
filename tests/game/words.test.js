@@ -12,15 +12,22 @@ describe('normalize', () => {
 })
 
 describe('validateWord, de la A a la O', () => {
-  const dictionary = new Map([['ABRAZO', 0], ['ALAS', 0]])
-  const check = (word, used = []) => validateWord(word, { start: 'A', end: 'O', dictionary, used })
+  const dictionary = new Map([['ABRAZO', 0], ['ALAS', 0], ['AÑO', 0]])
+  const check = (word, used = [], minLength) =>
+    validateWord(word, { start: 'A', end: 'O', dictionary, used, ...(minLength && { minLength }) })
 
   it.each([
     ['ABRAZO', [], null],
-    ['AÑO', [], 'too-short'],
+    ['AO', [], 'too-short'],
+    ['AÑO', [], null],
     ['OJOS', [], 'wrong-start'],
     ['ALAS', [], 'wrong-end'],
     ['ASDFO', [], 'not-in-dictionary'],
     ['ABRAZO', ['ABRAZO'], 'already-used'],
   ])('%s -> %s', (word, used, expected) => expect(check(word, used)).toBe(expected))
+
+  it('les paraules de 3 lletres valen per defecte, però no si la partida en demana més', () => {
+    expect(check('AÑO')).toBeNull()
+    expect(check('AÑO', [], 4)).toBe('too-short')
+  })
 })

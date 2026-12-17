@@ -8,10 +8,12 @@ import {
   ME, SETTINGS, createRun, createRunMove, linesDone, formatTime, weekLabel, shareText,
 } from '../game/speedrun.js'
 import { createView, ERRORS } from './view.js'
+import { openPopup } from './popup.js'
 import { speedItem, emptyItem } from './lists.js'
 import { drawResult, canShareFile, download } from './share.js'
 
-export function speedrun(container) {
+// exit: { label, onClick }. La sala d'espera el passa per a poder tornar-hi sense eixir de la sala.
+export function speedrun(container, _param, { exit } = {}) {
   const user = auth.currentUser()
   let generation = 0 // per a ignorar respostes que arriben després d'eixir o reiniciar
   let timer
@@ -51,6 +53,7 @@ export function speedrun(container) {
           ${user
             ? '<button id="start" class="btn-primary">Empezar</button>'
             : '<a class="btn btn-primary" href="#/login">Entra para jugar</a><p class="hint">Necesitas una cuenta para salir en el ranking.</p>'}
+          ${exit ? '<button id="exit" class="btn ghost"></button>' : ''}
           <p id="error" role="alert"></p>
         </section>
         <section class="card">
@@ -59,6 +62,10 @@ export function speedrun(container) {
         </section>
       </div>`
     $('#start')?.addEventListener('click', start)
+    if (exit) {
+      $('#exit').textContent = exit.label
+      $('#exit').addEventListener('click', exit.onClick)
+    }
     loadRanking(mine)
   }
 
@@ -145,29 +152,33 @@ export function speedrun(container) {
       clearInterval(timer)
       view.clock()
       view.message('')
-      $('#run-actions').remove()
       showResult(mine, ms)
     }
   }
 
   async function showResult(mine, ms) {
-    const panel = document.createElement('section')
-    panel.className = 'result-banner win speed-result'
-    panel.innerHTML = `
-      <h2 class="result-title">¡Tablero completo!</h2>
+    const body = document.createElement('div')
+    body.className = 'speed-result'
+    body.innerHTML = `
       <b class="speed-time">${formatTime(ms)}</b>
       <p class="result-sub" id="place">Mirando el ranking...</p>
       <img id="share-preview" alt="Imagen con tu resultado" hidden />
       <div class="actions">
         <button id="share" class="btn-primary" hidden>Compartir</button>
         <button id="download" hidden>Descargar imagen</button>
-        <button id="again" class="ghost">Otra vez</button>
-        <button id="see-ranking" class="ghost">Ver ranking</button>
       </div>
       <p id="share-message" role="status"></p>`
-    container.append(panel)
-    $('#again').addEventListener('click', start)
-    $('#see-ranking').addEventListener('click', intro)
+    openPopup($('#result-slot'), {
+      tone: 'win',
+      title: '¡Tablero completo!',
+      body,
+      confetti: true,
+      actions: [
+        { label: 'Otra vez', kind: 'primary', onClick: start },
+        { label: 'Ver ranking', kind: 'ghost', onClick: intro },
+        { label: 'Ver tablero', kind: 'ghost', close: true },
+      ],
+    })
 
     let ranking = null
     try {

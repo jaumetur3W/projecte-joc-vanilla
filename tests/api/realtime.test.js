@@ -72,9 +72,22 @@ describe('avisos', () => {
     channel.poke()
     expect(socket().sent.at(-1)).toMatchObject({ event: 'broadcast', payload: { type: 'broadcast', event: 'poke' } })
   })
-  it('poke sense estar connectat no envia res', () => {
+  it('un poke abans de connectar-se s’envia en connectar-se, una sola vegada', () => {
     channel.poke()
     expect(socket().sent).toEqual([])
+    join()
+    const pokes = () => socket().sent.filter((m) => m.event === 'broadcast')
+    expect(pokes()).toHaveLength(1)
+    socket().receive('phx_reply', { status: 'ok' })
+    expect(pokes()).toHaveLength(1)
+  })
+  it('un poke que ja es va enviar no es repeteix en reconnectar', () => {
+    join()
+    channel.poke()
+    socket().close()
+    vi.advanceTimersByTime(RECONNECT_MS)
+    join()
+    expect(socket().sent.filter((m) => m.event === 'broadcast')).toEqual([])
   })
 })
 

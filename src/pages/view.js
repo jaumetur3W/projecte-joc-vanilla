@@ -1,10 +1,11 @@
 // Dibuix del tauler, el marcador i el formulari. El fan servir la partida
 // contra el bot i la partida online. No sap d'on venen les jugades.
 import { BOARDS } from '../game/board.js'
-import { isFinished, isGoldenActive } from '../game/match.js'
+import { isFinished, isGoldenActive, leader, standings } from '../game/match.js'
 import { PALABREJA_RARITY } from '../game/score.js'
 import { normalize } from '../game/words.js'
 import { describeSettings } from './options.js'
+import { openPopup } from './popup.js'
 
 export const ERRORS = {
   'match-finished': 'La partida ha terminado.',
@@ -45,11 +46,37 @@ export function formatMoveMessage(move) {
   return `${move.word}: +${move.points}`
 }
 
+// Els colors dels jugadors: jo sempre en blau i els rivals (rivals: [{ id, name }]) en rosa, verd i taronja, per l'ordre de la llista.
+const SKINS = ['yo', 'bot', 'rv2', 'rv3']
+const SEGMENTS = ['balance-me', 'balance-rival', 'balance-rv2', 'balance-rv3']
+
 // onSubmit({ from, to, text }) ha de tornar (o resoldre a) true si la jugada s'ha fet.
 // now() torna l'hora de la partida en ms.
 // Amb solo ({ clockText }) no hi ha rival: el marcador compta línies i el text del rellotge el posa la pàgina.
-export function createView(container, { me, rivalName = '', settings, now, onSubmit, solo }) {
+export function createView(container, { me, rivals = [], settings, now, onSubmit, solo }) {
   const board = BOARDS[settings.size]
+  const players = [{ id: me, name: solo ? 'Líneas' : 'Tú' }, ...rivals]
+  const skins = new Map(players.map((p, i) => [p.id, SKINS[i]]))
+  const names = new Map(players.map((p) => [p.id, p.id === me ? 'Tú' : p.name]))
+  // Amb 3 o 4 jugadors no hi caben tots els marcadors a banda i banda del rellotge.
+  const multi = rivals.length > 1
+  // El nom del jugador s'hi posa després, amb textContent: ve de qui s'ha registrat.
+  const cardMarkup = (i) => {
+    const meta = [
+      '<span class="player-dot" aria-hidden="true"></span>',
+      '<span class="player-name"></span>',
+      '<span class="tri-pill" title="Triángulos cerrados">▲ 0</span>',
+    ]
+    // Al marcador de la dreta tot va emmirallat.
+    const mirrored = !multi && i === 1
+    const id = !multi ? ` id="${i === 0 ? 'hud-me' : 'hud-rival'}"` : ''
+    return `
+        <div class="player-card ${SKINS[i]}"${id}>
+          ${mirrored ? '<b class="points">0</b>' : ''}
+          <div class="player-meta">${(mirrored ? meta.reverse() : meta).join('')}</div>
+          ${mirrored ? '' : '<b class="points">0</b>'}
+        </div>`
+  }
   const point = (node) => {
     const { x, y } = board.position(node)
     return [x * SCALE + MARGIN, y * SCALE + MARGIN]
@@ -67,34 +94,20 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
   const vh = board.radius * Math.sqrt(3) * SCALE + 2 * MARGIN
 
   container.innerHTML = `
-    <div class="game${solo ? ' solo' : ''}">
+    <div class="game${solo ? ' solo' : ''}${multi ? ' multi' : ''}">
       <div class="hud">
-        <div class="player-card yo" id="hud-me">
-          <div class="player-meta">
-            <span class="player-dot" aria-hidden="true"></span>
-            <span class="player-name">${solo ? 'Líneas' : 'Tú'}</span>
-            <span class="tri-pill" id="my-tris" title="Triángulos cerrados">▲ 0</span>
-          </div>
-          <b id="my-points">0</b>
-        </div>
+        ${multi ? '' : cardMarkup(0)}
         <div class="clock-pill" id="clock-wrap">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="6.8" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M10 7.5v3.5l2.3 1.4M8 2.4h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
           <span id="clock">--:--</span>
         </div>
-        <div class="player-card bot" id="hud-rival">
-          <b id="rival-points">0</b>
-          <div class="player-meta">
-            <span class="tri-pill" id="rival-tris" title="Triángulos cerrados">▲ 0</span>
-            <span class="player-name" id="rival-name"></span>
-            <span class="player-dot" aria-hidden="true"></span>
-          </div>
-        </div>
+        ${multi ? '' : cardMarkup(1)}
       </div>
+      ${multi ? `<div class="scoreboard">${players.map((_, i) => cardMarkup(i)).join('')}</div>` : ''}
 
       <div class="balance-wrap" aria-hidden="true">
         <div class="balance-bar">
-          <div class="balance-me" id="bar-me" style="width: 50%"></div>
-          <div class="balance-rival" id="bar-rival" style="width: 50%"></div>
+          ${players.map((_, i) => `<div class="${SEGMENTS[i]}" style="width: ${100 / players.length}%"></div>`).join('')}
         </div>
         <div class="board-meta">
           <span class="level-tag">${describeSettings(settings)}</span>
@@ -129,7 +142,11 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
   const clearBtn = $('#clear-sel')
   const sendBtn = $('#send-btn')
   const msgEl = $('#message')
-  $('#rival-name').textContent = rivalName
+  const cardEls = [...container.querySelectorAll('.player-card')]
+  const barEls = [...container.querySelectorAll('.balance-bar > div')]
+  players.forEach((player, i) => {
+    cardEls[i].querySelector('.player-name').textContent = player.name
+  })
 
   // Build static SVG geometry once so CSS transitions and animations work smoothly.
   const triMarkup = board.triangles.map((sides, i) => {
@@ -194,7 +211,7 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
   let prevTriangles = Array(board.triangles.length).fill(null)
 
   const playable = () => match && now() < match.deadline && !isFinished(match, now())
-  const side = (owner) => (owner == null ? '' : owner === me ? 'yo' : 'bot')
+  const side = (owner) => (owner == null ? '' : skins.get(owner) ?? '')
 
   function message(text) {
     msgEl.textContent = text
@@ -257,20 +274,14 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
   }
 
   function draw() {
-    let myTriCount = 0
-    let rivalTriCount = 0
     board.triangles.forEach((_, i) => {
       const owner = match.triangles[i]
-      if (owner === me) myTriCount++
-      else if (owner != null) rivalTriCount++
-
       const group = triEls[i]
       const poly = group.querySelector('.triangle')
       const ownerCls = side(owner)
       poly.className.baseVal = `triangle ${ownerCls}`
       group.classList.toggle('claimed', owner != null)
-      group.classList.toggle('yo', owner === me)
-      group.classList.toggle('bot', owner != null && owner !== me)
+      for (const skin of SKINS) group.classList.toggle(skin, ownerCls === skin)
 
       if (prevTriangles[i] == null && owner != null) {
         group.classList.remove('just-claimed')
@@ -294,7 +305,7 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
       const title = group.querySelector('title')
       line.className.baseVal = `edge ${ownerCls}${i === selected ? ' selected' : ''}${isCandidate ? ' candidate' : ''}`
       title.textContent = edgeData
-        ? `${edgeData.word} (${edgeData.owner === me ? 'Tú' : rivalName})`
+        ? `${edgeData.word} (${names.get(edgeData.owner) ?? ''})`
         : ''
     })
 
@@ -329,22 +340,19 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
       el.querySelector('.node-badge text').textContent = isFrom ? '1' : isTo ? '2' : ''
     }
 
-    let rival = 0
-    for (const [id, points] of Object.entries(match.points)) if (id !== me) rival = points
-    const mine = match.points[me]
-    $('#my-points').textContent = solo ? `${match.edges.filter(Boolean).length}/${board.edges.length}` : mine
-    $('#rival-points').textContent = rival
-    $('#my-tris').textContent = `▲ ${myTriCount}`
-    $('#rival-tris').textContent = `▲ ${rivalTriCount}`
-    $('#hud-me').classList.toggle('leading', mine > rival)
-    $('#hud-rival').classList.toggle('leading', rival > mine)
+    const rows = standings(match)
+    const leaderId = leader(match)
+    const totalPts = rows.reduce((sum, row) => sum + row.points, 0)
+    players.forEach((player, i) => {
+      const row = rows.find((r) => r.id === player.id)
+      const card = cardEls[i]
+      card.querySelector('.points').textContent = solo ? `${match.edges.filter(Boolean).length}/${board.edges.length}` : row.points
+      card.querySelector('.tri-pill').textContent = `▲ ${row.triangles}`
+      card.classList.toggle('leading', player.id === leaderId)
+      barEls[i].style.width = `${totalPts === 0 ? 100 / players.length : (row.points / totalPts) * 100}%`
+    })
 
-    const totalPts = mine + rival
-    const myShare = totalPts === 0 ? 50 : Math.round((mine / totalPts) * 100)
-    $('#bar-me').style.width = `${myShare}%`
-    $('#bar-rival').style.width = `${100 - myShare}%`
-
-    const freeTris = board.triangles.length - myTriCount - rivalTriCount
+    const freeTris = match.triangles.filter((owner) => owner == null).length
     $('#tris-left').textContent = freeTris === 1 ? '1 triángulo libre' : `${freeTris} triángulos libres`
 
     const isPlayable = playable()
@@ -457,68 +465,74 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
         }
       }
     },
+    // El pop-up del final: classificació de tots els jugadors i les teues estadístiques.
     // onAgain: si es passa, el pop-up té un botó per a jugar una altra partida.
-    showResult(winner, { onAgain } = {}) {
+    // exit: { label, onClick }. Si es passa, el botó d'eixir fa això en lloc d'anar a l'inici.
+    showResult({ onAgain, exit } = {}) {
       if (!match) return
-      const myPoints = match.points[me] ?? 0
-      let rivalPoints = 0
-      for (const [id, pts] of Object.entries(match.points)) if (id !== me) rivalPoints = pts
-      const myTris = match.triangles.filter((owner) => owner === me).length
-      const rivalTris = match.triangles.filter((owner) => owner != null && owner !== me).length
+      const rows = standings(match)
+      const mine = rows.find((row) => row.id === me)
+      const leaders = rows.filter((row) => row.rank === 1)
+      const outcome = !leaders.includes(mine) ? 'lose' : leaders.length === 1 ? 'win' : 'draw'
+      const nameOf = (row) => names.get(row.id)
+      const behind = rows[0].points - mine.points
+
+      let title, text
+      if (outcome === 'win') {
+        title = '¡Has ganado!'
+        text = `Victoria por ${mine.points - rows[1].points} puntos de ventaja`
+      } else if (outcome === 'draw') {
+        title = leaders.length === rows.length ? '¡Empate perfecto!' : '¡Empate en cabeza!'
+        text = rows.length === 2
+          ? 'Habéis clavado exactamente la misma puntuación'
+          : `Compartes el primer puesto con ${leaders.filter((row) => row !== mine).map(nameOf).join(' y ')}`
+      } else {
+        title = leaders.length === 1 ? `Gana ${nameOf(leaders[0])}` : `Empatan ${leaders.map(nameOf).join(' y ')}`
+        text = rows.length === 2
+          ? `Te quedaste a ${behind} puntos. ¡La revancha es tuya!`
+          : `Has quedado en el puesto ${mine.rank}º, a ${behind} puntos del primero`
+      }
+
+      const list = document.createElement('ol')
+      list.className = 'standings'
+      for (const row of rows) {
+        const item = document.createElement('li')
+        item.className = `standing ${skins.get(row.id) ?? ''}${row.id === me ? ' is-me' : ''}`
+        item.innerHTML = '<span class="standing-rank"></span><span class="standing-name"></span><span class="standing-tris"></span><b class="standing-points"></b>'
+        item.querySelector('.standing-rank').textContent = row.rank
+        item.querySelector('.standing-name').textContent = nameOf(row)
+        item.querySelector('.standing-tris').textContent = `▲ ${row.triangles}`
+        item.querySelector('.standing-points').textContent = row.points
+        list.append(item)
+      }
+
       const myMoves = match.history.filter((m) => m.player === me)
       const best = myMoves.reduce((top, cur) => (!top || cur.points > top.points ? cur : top), null)
+      const stats = document.createElement('div')
+      stats.className = 'result-stats'
+      stats.innerHTML = `
+        <div class="stat-box"><small>Tus palabras</small><b>${myMoves.length}</b></div>
+        ${best ? '<div class="stat-box best"><small>Mejor palabra</small><b></b></div>' : ''}`
+      if (best) stats.querySelector('.best b').textContent = `${best.word} (+${best.points})`
 
-      const outcome = winner === me ? 'win' : winner === null ? 'draw' : 'lose'
-      const diff = Math.abs(myPoints - rivalPoints)
-      const title = outcome === 'win'
-        ? '¡Has ganado!'
-        : outcome === 'draw'
-          ? '¡Empate perfecto!'
-          : `Gana ${rivalName}`
-      const sub = outcome === 'win'
-        ? diff > 0 ? `Victoria por ${diff} puntos de ventaja` : '¡Has dominado el tablero!'
-        : outcome === 'draw'
-          ? 'Habéis clavado exactamente la misma puntuación'
-          : `Te quedaste a ${diff} puntos. ¡La revancha es tuya!`
+      const body = document.createElement('div')
+      body.append(list, stats)
 
-      const confetti = outcome === 'win'
-        ? `<div class="confetti" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>`
-        : ''
-
-      const slot = $('#result-slot')
-      slot.innerHTML = `
-        <dialog class="result-dialog">
-        <section class="result-banner ${outcome}" aria-live="polite">
-          ${confetti}
-          <div class="result-icon" aria-hidden="true">
-            ${outcome === 'win'
-              ? '<svg viewBox="0 0 36 36"><path d="M9 11h18v5a9 9 0 0 1-18 0v-5Z" fill="#ffe38a" stroke="#e09f1f" stroke-width="2.2"/><path d="M9 13H5.5a2.5 2.5 0 0 0 0 5H9M27 13h3.5a2.5 2.5 0 0 1 0 5H27M18 25v5M12 30h12" fill="none" stroke="#e09f1f" stroke-width="2.2" stroke-linecap="round"/></svg>'
-              : outcome === 'draw'
-                ? '<svg viewBox="0 0 36 36"><circle cx="13" cy="18" r="7" fill="#a5d8f3" stroke="#2f86ad" stroke-width="2"/><circle cx="23" cy="18" r="7" fill="#f9a8c9" fill-opacity=".85" stroke="#cf4f84" stroke-width="2"/></svg>'
-                : '<svg viewBox="0 0 36 36"><path d="M18 6l4 8 8.5 1.2-6.2 6 1.5 8.5L18 25.5l-7.8 4.2 1.5-8.5-6.2-6L14 14l4-8Z" fill="#f9d2e3" stroke="#cf4f84" stroke-width="2" stroke-linejoin="round"/></svg>'}
-          </div>
-          <h2 class="result-title"></h2>
-          <p class="result-sub"></p>
-          <div class="result-stats">
-            <div class="stat-box"><small>Marcador</small><b>${myPoints} – ${rivalPoints}</b></div>
-            <div class="stat-box"><small>Triángulos</small><b>▲ ${myTris} – ${rivalTris}</b></div>
-            <div class="stat-box"><small>Tus palabras</small><b>${myMoves.length}</b></div>
-            ${best ? `<div class="stat-box best"><small>Mejor palabra</small><b>${best.word} (+${best.points})</b></div>` : ''}
-          </div>
-          <div class="actions result-actions">
-            ${onAgain ? '<button type="button" id="result-again" class="btn-primary">Jugar otra vez</button>' : ''}
-            <a class="btn ${onAgain ? 'ghost' : 'btn-primary'}" href="#/">Volver al inicio</a>
-            <button type="button" id="result-close" class="ghost">Ver tablero</button>
-          </div>
-        </section>
-        </dialog>`
-      const dialog = slot.querySelector('dialog')
-      slot.querySelector('#result-close').addEventListener('click', () => dialog.close())
-      slot.querySelector('#result-again')?.addEventListener('click', onAgain)
-      slot.querySelector('.result-title').textContent = title
-      slot.querySelector('.result-sub').textContent = sub
       input.blur()
-      dialog.showModal()
+      openPopup($('#result-slot'), {
+        tone: outcome,
+        title,
+        text,
+        body,
+        confetti: outcome === 'win',
+        actions: [
+          ...(onAgain ? [{ label: 'Jugar otra vez', kind: 'primary', onClick: onAgain }] : []),
+          exit
+            ? { label: exit.label, kind: onAgain ? 'ghost' : 'primary', onClick: exit.onClick, close: true }
+            : { label: 'Volver al inicio', href: '#/', kind: onAgain ? 'ghost' : 'primary' },
+          { label: 'Ver tablero', kind: 'ghost', close: true },
+        ],
+      })
     },
   }
 }

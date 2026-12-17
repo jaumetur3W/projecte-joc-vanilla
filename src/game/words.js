@@ -1,6 +1,7 @@
 // Validació de paraules. No sap res de la pantalla ni del servidor.
 
-export const MIN_LENGTH = 4
+// La paraula més curta que accepta el joc. Cada partida pot demanar-ne més (3 a 7).
+export const MIN_LENGTH = 3
 
 // "Cántico" -> "CANTICO". Lleva accents i dièresis, però conserva la Ñ.
 export function normalize(text) {

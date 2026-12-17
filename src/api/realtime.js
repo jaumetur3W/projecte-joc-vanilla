@@ -14,9 +14,14 @@ export function openChannel({ url, key, room, onPoke, WebSocketClass }) {
   let joined = false
   let closed = false
   let ref = 0
+  let pendingPoke = false
 
   function send(event, payload, to = topic) {
     socket.send(JSON.stringify({ topic: to, event, payload, ref: String(++ref) }))
+  }
+
+  function sendPoke() {
+    send('broadcast', { type: 'broadcast', event: 'poke', payload: {} })
   }
 
   function connect() {
@@ -30,6 +35,10 @@ export function openChannel({ url, key, room, onPoke, WebSocketClass }) {
       if (message.topic !== topic) return
       if (message.event === 'phx_reply' && message.payload.status === 'ok' && !joined) {
         joined = true
+        if (pendingPoke) {
+          pendingPoke = false
+          sendPoke()
+        }
         onPoke() // mentre connectàvem ens podem haver perdut alguna cosa
       } else if (message.event === 'broadcast') {
         onPoke()
@@ -46,10 +55,11 @@ export function openChannel({ url, key, room, onPoke, WebSocketClass }) {
 
   connect()
   return {
-    // Avisa els altres. Si ara mateix no hi ha connexió no passa res:
-    // els clients també pregunten cada pocs segons.
+    // Avisa els altres. Si encara no hi ha connexió, l'avís s'envia en connectar-se.
+    // I si no arriba, els clients també pregunten cada pocs segons.
     poke() {
-      if (joined) send('broadcast', { type: 'broadcast', event: 'poke', payload: {} })
+      if (joined) sendPoke()
+      else pendingPoke = true
     },
     close() {
       closed = true

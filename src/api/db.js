@@ -1,5 +1,5 @@
 // Crides a les funcions de la base de dades per l'API REST de Supabase, sense SDK.
-// Les funcions estan definides en supabase/02-multiplayer.sql.
+// Les funcions estan definides en supabase/migrations/.
 
 export function createDb({ url, key, fetchFn, auth }) {
   async function rpc(name, args = {}) {
@@ -34,9 +34,17 @@ export function createDb({ url, key, fetchFn, auth }) {
   }
 
   return {
-    createGame: (letters, { size, minutes, minLength }) =>
-      rpc('create_game', { p_letters: letters, p_size: size, p_minutes: minutes, p_min_length: minLength }),
+    // Crea una sala. Amb un codi i fins a maxPlayers jugadors. Si és privada, no ix en la llista.
+    createGame: (letters, { size, minutes, minLength }, { maxPlayers = 2, isPrivate = false } = {}) =>
+      rpc('create_game', {
+        p_letters: letters, p_size: size, p_minutes: minutes, p_min_length: minLength,
+        p_max_players: maxPlayers, p_private: isPrivate,
+      }),
     cancelGame: (id) => rpc('cancel_game', { p_id: id }),
+    leaveGame: (id) => rpc('leave_game', { p_id: id }),
+    startGame: (id) => rpc('start_game', { p_id: id }),
+    // Torna l'id de la sala amb eixe codi.
+    joinGameByCode: (code) => rpc('join_game_by_code', { p_code: code }),
     pingGame: (id) => rpc('ping_game', { p_id: id }),
     joinGame: (id) => rpc('join_game', { p_id: id }),
     getGame: (id) => rpc('get_game', { p_id: id }),

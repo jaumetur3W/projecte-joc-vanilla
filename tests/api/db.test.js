@@ -12,8 +12,13 @@ beforeEach(() => {
 describe('cada operació crida la seua funció', () => {
   it.each([
     ['createGame', [['A'], { size: 'small', minutes: 1, minLength: 5 }], 'create_game',
-      { p_letters: ['A'], p_size: 'small', p_minutes: 1, p_min_length: 5 }],
+      { p_letters: ['A'], p_size: 'small', p_minutes: 1, p_min_length: 5, p_max_players: 2, p_private: false }],
+    ['createGame', [['A'], { size: 'large', minutes: 0, minLength: 3 }, { maxPlayers: 4, isPrivate: true }], 'create_game',
+      { p_letters: ['A'], p_size: 'large', p_minutes: 0, p_min_length: 3, p_max_players: 4, p_private: true }],
     ['cancelGame', ['g1'], 'cancel_game', { p_id: 'g1' }],
+    ['leaveGame', ['g1'], 'leave_game', { p_id: 'g1' }],
+    ['startGame', ['g1'], 'start_game', { p_id: 'g1' }],
+    ['joinGameByCode', ['K7M2Q'], 'join_game_by_code', { p_code: 'K7M2Q' }],
     ['pingGame', ['g1'], 'ping_game', { p_id: 'g1' }],
     ['joinGame', ['g1'], 'join_game', { p_id: 'g1' }],
     ['getGame', ['g1'], 'get_game', { p_id: 'g1' }],

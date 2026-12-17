@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { BOARDS } from '../../src/game/board.js'
 import { DEFAULTS } from '../../src/game/settings.js'
-import { createMatch, createMove, applyMove, isFinished, isGoldenActive, leader } from '../../src/game/match.js'
+import { createMatch, createMove, applyMove, isFinished, isGoldenActive, leader, standings } from '../../src/game/match.js'
 import { GOLDEN_BONUS } from '../../src/game/score.js'
 
 const { edges: EDGES, triangles: TRIANGLES, nodes: NODES } = BOARDS.medium
@@ -28,8 +28,11 @@ const play = (...args) => {
 }
 
 describe('createMatch', () => {
-  it.each([[['ana']], [['ana', 'ana']], [['a', 'b', 'c']]])('rebutja els jugadors %j', (players) => {
+  it.each([[['ana']], [['ana', 'ana']], [['a', 'b', 'c', 'd', 'e']], [['a', 'b', 'a']]])('rebutja els jugadors %j', (players) => {
     expect(() => create({}, players)).toThrow(/jugadors/)
+  })
+  it.each([[['a', 'b']], [['a', 'b', 'c']], [['a', 'b', 'c', 'd']]])('accepta de 2 a 4 jugadors: %j', (players) => {
+    expect(Object.keys(create({}, players).points)).toEqual(players)
   })
   it('rebutja opcions no vàlides', () => {
     expect(() => create({ size: 'x' })).toThrow(/Opcions/)
@@ -138,6 +141,36 @@ describe('final i guanyador', () => {
   ])('%i a %i -> %s', (ana, biel, winner) => {
     match.points = { ana, biel }
     expect(leader(match)).toBe(winner)
+  })
+  it.each([
+    [[10, 40, 30], 'b'],
+    [[10, 40, 40], null],
+    [[50, 40, 40, 10], 'a'],
+    [[0, 0, 0], null],
+  ])('amb molts jugadors %j -> %s', (points, winner) => {
+    match = create({}, ['a', 'b', 'c', 'd'].slice(0, points.length))
+    Object.keys(match.points).forEach((id, i) => { match.points[id] = points[i] })
+    expect(leader(match)).toBe(winner)
+  })
+})
+
+describe('standings', () => {
+  it('ordena de més a menys punts i compta els triangles de cadascú', () => {
+    match = create({}, ['ana', 'biel', 'carla'])
+    match.points = { ana: 10, biel: 120, carla: 60 }
+    match.triangles[0] = 'biel'
+    match.triangles[1] = 'biel'
+    match.triangles[2] = 'carla'
+    expect(standings(match)).toEqual([
+      { id: 'biel', points: 120, triangles: 2, rank: 1 },
+      { id: 'carla', points: 60, triangles: 1, rank: 2 },
+      { id: 'ana', points: 10, triangles: 0, rank: 3 },
+    ])
+  })
+  it('els empatats comparteixen lloc i el següent se salta', () => {
+    match = create({}, ['a', 'b', 'c', 'd'])
+    match.points = { a: 40, b: 70, c: 70, d: 10 }
+    expect(standings(match).map((r) => [r.id, r.rank])).toEqual([['b', 1], ['c', 1], ['a', 3], ['d', 4]])
   })
 })
 

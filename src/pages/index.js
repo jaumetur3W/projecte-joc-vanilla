@@ -24,6 +24,7 @@ function waitingItem(game, canJoin, onJoin) {
     SIZES[game.size]?.label ?? game.size,
     game.minutes ? `${game.minutes} min` : '∞',
     `${game.min_length}+ letras`,
+    `${game.players}/${game.max_players} jugadores`,
   ]
   for (const label of chips) {
     const chip = document.createElement('span')
@@ -118,6 +119,19 @@ export function home(container) {
       </section>
 
       <div class="home-side">
+        <section class="card join-card">
+          <div class="card-head">
+            <h2>Unirse con código</h2>
+            <span class="card-sub">Salas de amigos</span>
+          </div>
+          ${user
+            ? `<form id="join-form" class="join-form" autocomplete="off">
+                <input id="join-code" maxlength="5" placeholder="K7M2Q" aria-label="Código de la sala" autocapitalize="characters" spellcheck="false" required />
+                <button type="submit" class="btn-primary">Unirme</button>
+              </form>
+              <p id="join-error" class="join-error" role="alert"></p>`
+            : '<p class="hint" style="margin-top:0"><a href="#/login">Entra</a> para unirte a la sala de un amigo.</p>'}
+        </section>
         <section class="card speed-home">
           <div class="card-head">
             <h2>Speedrun semanal</h2>
@@ -152,13 +166,40 @@ export function home(container) {
   container.querySelector('#create')?.addEventListener('click', async (event) => {
     event.target.disabled = true
     try {
-      const { settings } = readOptions($('#options'))
-      const id = await db.createGame(generateLetters(BOARDS[settings.size], pairs, Math.random), settings)
+      const { settings, maxPlayers, isPrivate } = readOptions($('#options'))
+      const letters = generateLetters(BOARDS[settings.size], pairs, Math.random)
+      const id = await db.createGame(letters, settings, { maxPlayers, isPrivate })
       if (!left) location.hash = `#/match/${id}`
     } catch (error) {
       console.error(error)
       $('#error').textContent = 'No se ha podido crear la partida.'
       event.target.disabled = false
+    }
+  })
+
+  // El codi són 5 caràcters, sense espais ni símbols; s'escriu en majúscules per a no haver de pensar-ho.
+  $('#join-code')?.addEventListener('input', (event) => {
+    event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  })
+  $('#join-form')?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const code = $('#join-code').value
+    if (code.length !== 5) {
+      $('#join-error').textContent = 'El código tiene 5 caracteres.'
+      return
+    }
+    const button = event.target.querySelector('button')
+    button.disabled = true
+    $('#join-error').textContent = ''
+    try {
+      const id = await db.joinGameByCode(code)
+      if (!left) location.hash = `#/match/${id}`
+    } catch (error) {
+      console.error(error)
+      $('#join-error').textContent = error.code === 'game-not-available'
+        ? 'No hay ninguna sala abierta con ese código.'
+        : 'No se ha podido entrar en la sala.'
+      button.disabled = false
     }
   })
 

@@ -1,7 +1,7 @@
 // Partida contra el bot, tot en el navegador.
 import { BOARDS, generateLetters } from '../game/board.js'
 import { DEFAULTS, validateSettings } from '../game/settings.js'
-import { createMatch, createMove, applyMove, isFinished, leader } from '../game/match.js'
+import { createMatch, createMove, applyMove, isFinished } from '../game/match.js'
 import { chooseMove, BOT_LEVELS } from '../game/bot.js'
 import { loadDictionary } from '../game/dictionary.js'
 import pairs from '../game/pairs.json'
@@ -10,7 +10,8 @@ import { createView, ERRORS, formatMoveMessage } from './view.js'
 const ME = 'yo'
 const BOT = 'bot'
 
-export function game(container, param) {
+// exit: { label, onClick }. La sala d'espera el passa perquè la partida no t'òbriga a eixir d'ella.
+export function game(container, param, { exit } = {}) {
   // param: "medium.3.4.easy" = tamany, minuts, lletres mínimes, nivell del bot
   const [size, minutes, minLength, botLevel] = (param ?? '').split('.')
   const asked = { size, minutes: Number(minutes), minLength: Number(minLength) }
@@ -25,13 +26,15 @@ export function game(container, param) {
     clearTimeout(botTimer)
   }
 
+  const result = () => view.showResult({ onAgain: start, exit })
+
   function finish() {
     stopTimers()
     view.update(match)
-    const winner = leader(match)
-    view.message(winner === ME ? '¡Has ganado!' : winner === BOT ? 'Gana el bot.' : 'Empate.')
-    view.showResult(winner, { onAgain: start })
+    view.message('')
+    result()
     container.querySelector('#again').hidden = false
+    container.querySelector('#see-result').hidden = false
     container.querySelector('#end-actions').hidden = false
   }
 
@@ -74,11 +77,22 @@ export function game(container, param) {
       <div id="stage"></div>
       <div id="end-actions" class="actions end-actions" hidden>
         <button id="again" hidden>Jugar otra vez</button>
-        <a class="btn ghost" href="#/">Cambiar opciones</a>
+        <button id="see-result" class="btn ghost" hidden>Ver resultado</button>
+        ${exit ? '<button id="exit" class="btn ghost"></button>' : '<a class="btn ghost" href="#/">Cambiar opciones</a>'}
       </div>`
     container.querySelector('#again').addEventListener('click', start)
+    container.querySelector('#see-result').addEventListener('click', () => result())
+    const exitButton = container.querySelector('#exit')
+    if (exitButton) {
+      exitButton.textContent = exit.label
+      exitButton.addEventListener('click', exit.onClick)
+    }
     view = createView(container.querySelector('#stage'), {
-      me: ME, rivalName: `Bot ${BOT_LEVELS[level].label}`, settings, now: () => Date.now(), onSubmit: submit,
+      me: ME,
+      rivals: [{ id: BOT, name: `Bot ${BOT_LEVELS[level].label}` }],
+      settings,
+      now: () => Date.now(),
+      onSubmit: submit,
     })
     view.message('Cargando diccionario...')
     const letters = generateLetters(BOARDS[settings.size], pairs, Math.random)

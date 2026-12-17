@@ -1,6 +1,6 @@
 # TRIVOX
 
-Joc de paraules en temps real per a dos jugadors, inspirat en la mecànica de tancar triangles: unix dues lletres veïnes amb una paraula en castellà i queda't els triangles abans que el teu rival.
+Joc de paraules en temps real per a 2 a 4 jugadors, inspirat en la mecànica de tancar triangles: unix dues lletres veïnes amb una paraula en castellà i queda't els triangles abans que els teus rivals.
 
 **Jugar:** https://projecte-joc-vanilla.vercel.app
 
@@ -21,14 +21,16 @@ Joc de paraules en temps real per a dos jugadors, inspirat en la mecànica de ta
 2. Tries **dues lletres veïnes**. L'ordre importa.
 3. Escrius una paraula en castellà que **comence per la primera lletra i acabe per la segona**. Per exemple, de la `A` a la `O`: `ABRAZO`.
 4. Si val, es dibuixa una línia del teu color entre les dues lletres.
-5. Qui posa la **tercera línia d'un triangle se'l queda**, encara que les altres dues siguen del rival.
-6. **No hi ha torns.** Els dos juguen alhora. Si tots dos van a per la mateixa línia, se la queda qui envie abans.
+5. Qui posa la **tercera línia d'un triangle se'l queda**, encara que les altres dues siguen d'altres jugadors.
+6. **No hi ha torns.** Tots juguen alhora. Si dos van a per la mateixa línia, se la queda qui envie abans.
 
 Una paraula val si:
 
-- té almenys les lletres mínimes de la partida,
+- té almenys les lletres mínimes de la partida (es pot triar des de 3: valen paraules curtes com `ESA`, `OYE` o `MIA`),
 - està en el diccionari (els accents no compten, la `Ñ` és diferent de la `N`),
 - ningú l'ha usada ja en eixa partida.
+
+El diccionari inclou també conjuncions, preposicions i pronoms (`QUE`, `PERO`, `AUNQUE`, `PORQUE`, `MIENTRAS`...).
 
 ### Puntuació
 
@@ -48,7 +50,9 @@ Cap al final de la partida (entre el 65% i el 85% del temps, o entre els 45 i el
 
 ### Final i guanyador
 
-La partida acaba quan s'esgota el temps o quan s'han tancat tots els triangles. Guanya qui té més punts; amb els mateixos punts, és empat.
+La partida acaba quan s'esgota el temps o quan s'han tancat tots els triangles. Guanya qui té **més punts que tots els altres**; si els primers empaten, és empat.
+
+El resultat ix sempre en un **pop-up** amb la classificació de tots els jugadors i els botons per a jugar una altra vegada, veure el tauler o tornar a l'inici. Els altres avisos grans també: una sala que ja no existix, l'inici d'una partida online mentre jugues en solitari o el resultat del speedrun.
 
 ### Opcions de partida
 
@@ -56,8 +60,10 @@ La partida acaba quan s'esgota el temps o quan s'han tancat tots els triangles. 
 |---|---|
 | Tauler | Xicotet (7 lletres, 6 triangles), mitjà (19 lletres, 24 triangles), gran (37 lletres, 54 triangles) |
 | Mode | Contrarellotge d'1, 3 o 5 minuts, o fins a omplir el tauler (màxim 30 minuts) |
-| Lletres mínimes | 4, 5, 6 o 7 |
-| Rival | Una altra persona, online, o el bot |
+| Lletres mínimes | 3, 4, 5, 6 o 7 (per defecte, 4) |
+| Jugadors | 2, 3 o 4 (només online) |
+| Sala | Pública o privada (només online) |
+| Rival | Altres persones, online, o el bot |
 
 Nivells del bot:
 
@@ -66,12 +72,26 @@ Nivells del bot:
 - **Difícil:** més ràpid, i evita deixar triangles amb dos costats posats.
 - **Expert:** com el difícil, molt més ràpid i amb més vocabulari.
 
+### Partides online: sales i codis
+
+Una partida online és una **sala** de 2, 3 o 4 jugadors.
+
+1. Qui la crea tria el tauler, el temps, les lletres mínimes, el nombre de jugadors i si és **pública** (ix en la llista de la portada) o **privada** (només s'hi entra amb el codi).
+2. La sala té un **codi de 5 caràcters**, per exemple `K7M2Q` (sense `I`, `O`, `0` ni `1`, que es confonen). Els amics l'escriuen en «Unirse con código» de la portada.
+3. Mentre espera, tots veuen qui ha entrat. L'amfitrió pot **començar** quan hi ha almenys 2 jugadors; si la sala s'òmpli, la partida comença sola (una sala de 2 jugadors comença quan entra el segon).
+4. La partida comença 3 segons després, a la mateixa hora per a tots.
+5. **Mentre esperes pots jugar en solitari**: el speedrun semanal o una partida contra el bot amb les regles de la sala. Si la partida online comença, ix un avís amb compte arrere i la partida en solitari es tanca.
+6. Qui tanca la pàgina i fa més de 45 segons que no dóna senyals se'n va de la sala. Si l'amfitrió la cancel·la, desapareix per a tots.
+
+Cada jugador només pot estar en una sala en espera a la vegada.
+
 ### Speedrun semanal
 
 Mode per a una persona: cal dibuixar les 12 línies del tauler xicotet en el menor temps possible, amb paraules de 4 lletres o més i sense repetir-ne.
 
 - El tauler és **el mateix per a tots** i canvia cada dilluns (hora d'Espanya).
 - Es pot intentar les vegades que es vulga. En el ranking setmanal compta el millor temps de cadascú.
+- També es pot jugar des de la sala d'espera d'una partida online.
 - **El temps el mesura el servidor**, des de la fi del compte arrere fins que arriba la dotzena línia.
 - En acabar es genera una imatge amb el temps i la posició, per a compartir-la o descarregar-la. No ensenya lletres ni paraules, per a no donar la solució.
 
@@ -89,7 +109,7 @@ Mode per a una persona: cal dibuixar les 12 línies del tauler xicotet en el men
 src/
 ├── game/        Lògica pura del joc. No toca el DOM ni la xarxa
 │   ├── board.js        geometria de l'hexàgon i generació de lletres
-│   ├── match.js        regles: validar i aplicar jugades, final, guanyador
+│   ├── match.js        regles: validar i aplicar jugades, final, guanyador i classificació (2 a 4 jugadors)
 │   ├── words.js        normalització i validació de paraules
 │   ├── score.js        puntuació
 │   ├── settings.js     opcions de partida
@@ -101,7 +121,7 @@ src/
 │   ├── auth.js         registre, login i renovació de la sessió (REST)
 │   ├── db.js           crides a les funcions de Postgres (REST)
 │   └── realtime.js     client de Realtime (WebSocket, protocol Phoenix)
-├── pages/       Interfície: inici, login i registre, partida
+├── pages/       Interfície: inici, login i registre, sala d'espera, partida, speedrun i pop-ups
 ├── router.js    Rutes amb hash (#/, #/login, #/game, #/match/:id, #/speedrun)
 └── main.js      Punt d'entrada
 supabase/migrations/   Esquema de la base de dades, versionat
@@ -148,40 +168,59 @@ L'esquema està en [`supabase/migrations/`](supabase/migrations/).
 auth.users (Supabase)
      │ 1:1
      ▼
-  profiles ──────┐ host, guest
+  profiles ──────┐ host
   id             │
   username       ▼
   created_at   games ◄──────── moves
                id              game_id
                host            seq
-               guest           player
-               size            from_node
-               minutes         to_node
-               min_length      word
-               letters         points
-               created_at      created_at
+               size            player
+               minutes         from_node
+               min_length      to_node
+               max_players     word
+               is_private      points
+               code            created_at
+               letters
+               created_at
                seen_at
                started_at
+                  ▲
+                  │ de 2 a 4 jugadors per sala
+             game_players
+             game_id, player
+             slot
+             seen_at
 ```
 
 ### `profiles`
 
 El nom públic de cada jugador. Es crea automàticament amb un trigger quan algú es registra. Email intern i contrasenya els gestiona Supabase Auth en `auth.users`: l'usuari només escriu nom i contrasenya, i l'app construïx l'email a partir del nom.
 
-### `games`: una fila per partida
+### `games`: una fila per sala o partida
 
 | Columna | Tipus | Contingut |
 |---|---|---|
 | `id` | `uuid` | Identificador |
 | `host` | `uuid` | Qui l'ha creada |
-| `guest` | `uuid` | Qui s'ha unit. `null` mentre espera rival |
 | `size` | `text` | `small`, `medium` o `large` |
 | `minutes` | `int` | 1, 3 o 5. `0` = fins a omplir el tauler |
-| `min_length` | `int` | Lletres mínimes per paraula, de 4 a 7 |
+| `min_length` | `int` | Lletres mínimes per paraula, de 3 a 7 |
+| `max_players` | `int` | Jugadors de la sala, de 2 a 4 |
+| `is_private` | `boolean` | Una sala privada no ix en la llista de la portada |
+| `code` | `text` | Codi de 5 caràcters per a entrar. Únic entre les sales en espera |
 | `letters` | `jsonb` | L'array pla amb les lletres |
 | `created_at` | `timestamptz` | Quan s'ha creat |
 | `seen_at` | `timestamptz` | Últim senyal de l'amfitrió mentre espera. Si fa més d'un minut, deixa d'eixir en la llista |
-| `started_at` | `timestamptz` | Inici de la partida: 3 segons després que s'unisca el rival |
+| `started_at` | `timestamptz` | Inici de la partida: 3 segons després que l'amfitrió la comence o que la sala s'òmpliga. `null` mentre la sala espera |
+
+### `game_players`: els jugadors de cada sala
+
+| Columna | Tipus | Contingut |
+|---|---|---|
+| `game_id` | `uuid` | Sala |
+| `player` | `uuid` | Jugador. Clau primària junt amb `game_id` |
+| `slot` | `int` | Lloc dins la sala, d'1 a 4 (l'amfitrió és l'1). Únic dins la sala |
+| `seen_at` | `timestamptz` | Últim senyal d'este jugador en la sala d'espera. Si fa més de 45 segons, se'l lleva de la sala |
 
 ### `moves`: una fila per jugada
 
@@ -221,14 +260,17 @@ El navegador no escriu mai en `games` ni `moves`. Totes les taules de joc tenen 
 
 | Funció | Què fa |
 |---|---|
-| `create_game` | Crea una partida en espera |
-| `ping_game` | L'amfitrió diu que continua esperant |
-| `cancel_game` | L'amfitrió esborra la seua partida en espera |
-| `join_game` | S'unix com a rival. Si dos ho intenten alhora, només entra un |
-| `get_game` | Torna la partida amb les seues jugades. Només als dos jugadors |
+| `create_game` | Crea una sala en espera amb el seu codi i hi posa l'amfitrió |
+| `ping_game` | Cada jugador diu que continua en la sala d'espera |
+| `cancel_game` | L'amfitrió esborra la seua sala en espera |
+| `leave_game` | Un jugador ix d'una sala en espera |
+| `join_game` | S'unix a una sala de la llista. Si s'òmpli, la partida comença. Si dos ho intenten per a l'últim lloc, només entra un |
+| `join_game_by_code` | S'unix a una sala (pública o privada) amb el codi |
+| `start_game` | L'amfitrió comença la partida (mínim 2 jugadors) |
+| `get_game` | Torna la sala o la partida amb els jugadors i les jugades. Només als jugadors |
 | `play_move` | Valida i guarda una jugada |
-| `waiting_games` | Partides en espera, per a la portada |
-| `ranking` | Els 20 millors jugadors |
+| `waiting_games` | Sales públiques en espera, per a la portada |
+| `ranking` | Els 20 millors jugadors. En una partida de 3 o 4 guanya qui té més punts que tots els altres |
 | `start_speedrun` | Obri un intent i torna el tauler de la setmana |
 | `speedrun_move` | Valida i guarda una línia. Amb la dotzena, tanca l'intent i torna el temps |
 | `speedrun_ranking` | Els 20 millors temps de la setmana, més el de qui ho pregunta |
@@ -264,6 +306,8 @@ Les tres últimes les decidix el client, tal com planteja l'enunciat. Algú que 
 
 El WebSocket només porta l'avís de "hi ha novetats"; **la font de veritat és sempre la base de dades**. A més, els clients pregunten cada 3 segons, per si s'ha perdut algun avís o s'ha tallat la connexió.
 
+La sala d'espera funciona igual: quan algú entra, ix o l'amfitrió comença, s'envia un avís i tots tornen a demanar `get_game`. Mentre la sala espera, cada jugador diu cada 10 segons que continua ahí (`ping_game`).
+
 ## Tests
 
 ```bash
@@ -271,22 +315,22 @@ npm test            # passar els tests
 npm run coverage    # tests + informe de cobertura
 ```
 
-170 tests unitaris amb Vitest. La lògica del joc (`src/game/`) i la comunicació amb el servidor (`src/api/`) tenen un **100% de cobertura** en sentències, branques, funcions i línies, i està configurat com a mínim obligatori en [`vite.config.js`](vite.config.js): si baixa, els tests fallen. La interfície no es testa.
+190 tests unitaris amb Vitest. La lògica del joc (`src/game/`) i la comunicació amb el servidor (`src/api/`) tenen un **100% de cobertura** en sentències, branques, funcions i línies, i està configurat com a mínim obligatori en [`vite.config.js`](vite.config.js): si baixa, els tests fallen. La interfície no es testa.
 
 | Fitxer de test | Què comprova | Com |
 |---|---|---|
 | `board.test.js` | Geometria dels tres taulers i generació de lletres | Compta línies i triangles, mesura que totes les línies siguen iguals i genera taulers comprovant que no hi ha línies impossibles |
-| `words.test.js` | Accents, Ñ, inici, final, longitud, repetides | Taules de casos amb `it.each` |
+| `words.test.js` | Accents, Ñ, inici, final, longitud (des de 3 lletres), repetides | Taules de casos amb `it.each` |
 | `score.test.js` | Punts i raresa | Inclou la propietat "una paraula més llarga sempre val més" |
-| `match.test.js` | Jugades, triangles, final, guanyador | L'hora es passa com a paràmetre, així es testa el final d'una partida de 30 minuts sense esperar |
-| `settings.test.js` | Opcions vàlides i duracions | Taules de casos |
+| `match.test.js` | Jugades, triangles, final, guanyador i classificació de 2 a 4 jugadors (empats inclosos) | L'hora es passa com a paràmetre, així es testa el final d'una partida de 30 minuts sense esperar |
+| `settings.test.js` | Opcions vàlides (lletres mínimes de 3 a 7, 2 a 4 jugadors) i duracions | Taules de casos |
 | `bot.test.js` | Els quatre nivells del bot | L'atzar es passa com a paràmetre, per a fer-lo predictible |
 | `online.test.js` | Reconstrucció d'una partida | Llistes de jugades, incloses invàlides i fora de temps |
 | `speedrun.test.js` | Regles del speedrun, format del temps i de la setmana | Ompli un tauler sencer i comprova que no acaba abans de la dotzena línia |
 | `dictionary.test.js` | Càrrega del diccionari | `fetch` fals, incloent l'error 404 |
 | `auth.test.js` | Registre, login, logout, renovació del token | `fetch`, `localStorage` i rellotge falsos. Inclou errors de xarxa, 4xx i 5xx |
-| `db.test.js` | Cada crida a la base de dades | `fetch` fals: es comprova URL, capçaleres, cos i errors |
-| `realtime.test.js` | Protocol del WebSocket | `WebSocket` fals i temporitzadors falsos: connexió, heartbeat, avisos i reconnexió |
+| `db.test.js` | Cada crida a la base de dades, incloses les de les sales i els codis | `fetch` fals: es comprova URL, capçaleres, cos i errors |
+| `realtime.test.js` | Protocol del WebSocket | `WebSocket` fals i temporitzadors falsos: connexió, heartbeat, avisos (també un avís enviat abans d'entrar al canal) i reconnexió |
 
 ## CI/CD
 

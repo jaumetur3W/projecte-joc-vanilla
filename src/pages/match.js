@@ -1,15 +1,27 @@
 // Partida online. L'estat de veritat està a la base de dades: ací es demana
 // (quan arriba un avís pel WebSocket i, per si es perd, cada 3 segons) i es pinta.
+// Mentre la partida no ha començat és una sala d'espera (lobby.js); quan comença, el tauler.
 import { auth } from '../auth.js'
 import { db, connect } from '../backend.js'
-import { createMove, isFinished, leader, TRIANGLE_POINTS } from '../game/match.js'
+import { createMove, isFinished, TRIANGLE_POINTS } from '../game/match.js'
 import { buildMatch } from '../game/online.js'
 import { loadDictionary } from '../game/dictionary.js'
 import { PALABREJA_RARITY, POINTS_PER_LETTER, RARITY_BONUS } from '../game/score.js'
 import { createView, ERRORS, formatMoveMessage } from './view.js'
+import { createLobby } from './lobby.js'
+import { openPopup } from './popup.js'
 
 const POLL_MS = 3000
 const PING_MS = 10_000
+
+const LOADING = `
+  <div class="card status-card">
+    <div class="loader-tri" aria-hidden="true">
+      <svg viewBox="0 0 40 36"><polygon points="20,4 36,32 4,32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
+    </div>
+    <h2>Cargando partida...</h2>
+    <p class="hint">Preparando el tablero y el diccionario.</p>
+  </div>`
 
 export function match(container, id) {
   const user = auth.currentUser()
@@ -18,10 +30,12 @@ export function match(container, id) {
     return
   }
 
-  let state, dictionary, view, channel
+  let state, dictionary, loadingWords, view, lobby, channel, room
   let offset = 0 // hora del servidor - hora d'este ordinador
   let left = false
-  let waiting = false
+  let playing = false // ja s'ha pintat el tauler
+  let entering = false // s'està passant de la sala d'espera al tauler
+  let abandoned = false // ja hem eixit de la sala (o l'hem cancel·lada) per nosaltres mateixos
   let finishedShown = false
   let syncing = null
   let again = false
@@ -30,14 +44,7 @@ export function match(container, id) {
   let shownMoves = -1
   const now = () => Date.now() + offset
 
-  container.innerHTML = `
-    <div class="card status-card">
-      <div class="loader-tri" aria-hidden="true">
-        <svg viewBox="0 0 40 36"><polygon points="20,4 36,32 4,32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
-      </div>
-      <h2>Cargando partida...</h2>
-      <p class="hint">Preparando el tablero y el diccionario.</p>
-    </div>`
+  container.innerHTML = LOADING
 
   // Només una petició a la vegada; si arriba un avís mentrestant, se'n fa una altra després.
   function sync() {
@@ -59,55 +66,102 @@ export function match(container, id) {
     return syncing
   }
 
+  // El diccionari es comença a baixar en saber les lletres, des de la sala d'espera,
+  // perquè la partida puga començar sense esperar.
+  function loadWords(letters) {
+    loadingWords ??= loadDictionary(letters.filter(Boolean), (url) => fetch(url))
+      .then((loaded) => (dictionary = loaded))
+      .catch((error) => {
+        loadingWords = null
+        throw error
+      })
+    return loadingWords
+  }
+
   async function refresh() {
     const sent = Date.now()
     const data = await db.getGame(id)
     if (left) return
     if (!data) {
-      container.innerHTML = `
-        <div class="card status-card">
-          <h2>Esta partida ya no existe</h2>
-          <p class="hint">Es posible que el anfitrión haya salido o la partida haya caducado.</p>
-          <div class="actions"><a class="btn" href="#/">Volver al inicio</a></div>
-        </div>`
-      stop()
+      gone()
       return
     }
-    if (!data.guest) {
-      if (!waiting) showWaiting()
-      return
-    }
-    waiting = false
     offset = data.now - (sent + Date.now()) / 2
-    if (!dictionary) {
-      const loaded = await loadDictionary(data.letters.filter(Boolean), (url) => fetch(url))
-      if (left) return
-      dictionary = loaded
-      const rival = data.host.id === user.id ? data.guest : data.host
-      view = createView(container, { me: user.id, rivalName: rival.username, settings: data.settings, now, onSubmit: submit })
-      view.message('Pulsa dos letras vecinas.')
-      channel.poke() // avisa l'amfitrió que ja som ací
+    room = data
+    loadWords(data.letters).catch((error) => console.error(error))
+
+    if (data.startedAt == null) {
+      if (!lobby) {
+        lobby = createLobby(container, { me: user.id, onStart: startRoom, onLeave: leaveRoom })
+        channel.poke() // avisa els altres que ja som ací
+      }
+      lobby.update(data)
+      return
     }
-    state = buildMatch({ ...data, players: [data.host, data.guest] }, dictionary)
+
+    if (!playing) {
+      if (!entering) enter(data).catch((error) => console.error(error))
+      return
+    }
+    state = buildMatch(data, dictionary)
     if (data.moves.length !== shownMoves) {
       shownMoves = data.moves.length
       view.update(state)
     }
   }
 
-  function showWaiting() {
-    waiting = true
-    container.innerHTML = `
-      <div class="card status-card">
-        <div class="loader-tri pulse" aria-hidden="true">
-          <svg viewBox="0 0 40 36"><polygon points="20,4 36,32 4,32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
-        </div>
-        <h1>Esperando rival...</h1>
-        <p class="hint">Tu partida ya aparece en la página de inicio de los demás jugadores. No cierres esta pantalla.</p>
-        <div class="actions">
-          <a class="btn ghost" href="#/">Cancelar partida</a>
-        </div>
-      </div>`
+  // La sala ha començat: es deixa la sala d'espera i es pinta el tauler.
+  async function enter(data) {
+    entering = true
+    try {
+      // Si estaves jugant en solitari, abans un avís amb compte arrere.
+      if (lobby?.busy()) await lobby.announceStart(data.startedAt, now)
+      if (left) return
+      lobby?.destroy()
+      lobby = null
+      container.innerHTML = LOADING
+      await loadWords(data.letters)
+      if (left) return
+      const rivals = data.players
+        .filter((p) => p.id !== user.id)
+        .map((p) => ({ id: p.id, name: p.username }))
+      view = createView(container, { me: user.id, rivals, settings: data.settings, now, onSubmit: submit })
+      view.message('Pulsa dos letras vecinas.')
+      playing = true
+    } finally {
+      entering = false
+    }
+    await sync()
+  }
+
+  function gone() {
+    let slot = container.querySelector('#popup-slot')
+    if (!slot) {
+      slot = document.createElement('div')
+      slot.id = 'popup-slot'
+      container.append(slot)
+    }
+    openPopup(slot, {
+      tone: 'info',
+      title: 'Esta partida ya no existe',
+      text: 'Es posible que el anfitrión haya cancelado la sala, que te hayan sacado por no dar señales de vida o que la partida haya caducado.',
+      actions: [{ label: 'Volver al inicio', href: '#/', kind: 'primary' }],
+    })
+    abandoned = true
+    stop()
+  }
+
+  async function startRoom() {
+    await db.startGame(id)
+    channel.poke()
+    await sync()
+  }
+
+  async function leaveRoom() {
+    await (room?.host === user.id ? db.cancelGame(id) : db.leaveGame(id))
+    abandoned = true
+    channel.poke()
+    location.hash = '#/'
   }
 
   async function submit({ from, to, text }) {
@@ -139,7 +193,8 @@ export function match(container, id) {
 
   function tick() {
     const t = Date.now()
-    if (waiting && t - lastPing > PING_MS) {
+    // En la sala, tots diuen que continuen ahí: qui tanca la pàgina deixa d'eixir.
+    if (lobby && t - lastPing > PING_MS) {
       lastPing = t
       db.pingGame(id).catch((error) => console.error(error))
     }
@@ -156,13 +211,13 @@ export function match(container, id) {
         await sync()
         if (left) return
         view.update(state)
-        const winner = leader(state)
-        view.message(winner === null ? 'Empate.' : winner === user.id ? '¡Has ganado!' : 'Has perdido.')
-        view.showResult(winner)
+        view.message('')
+        view.showResult()
         if (!container.querySelector('.end-actions')) {
           const actions = document.createElement('div')
           actions.className = 'actions end-actions'
-          actions.innerHTML = '<a class="btn" href="#/">Volver al inicio</a>'
+          actions.innerHTML = '<button type="button" id="see-result" class="btn ghost">Ver resultado</button><a class="btn" href="#/">Volver al inicio</a>'
+          actions.querySelector('#see-result').addEventListener('click', () => view.showResult())
           container.append(actions)
         }
       }, 800)
@@ -183,7 +238,12 @@ export function match(container, id) {
   }
 
   return () => {
-    if (waiting) db.cancelGame(id).catch((error) => console.error(error))
+    // Si es ix de la pàgina des de la sala, s'ix també de la sala (o es cancel·la, si és l'amfitrió).
+    if (lobby && !abandoned) {
+      ;(room?.host === user.id ? db.cancelGame(id) : db.leaveGame(id)).catch((error) => console.error(error))
+      channel.poke()
+    }
+    lobby?.destroy()
     stop()
   }
 }

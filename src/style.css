@@ -1711,7 +1711,7 @@ input:not([type=radio]):focus {
 .countdown small { font-family: var(--script); font-size: 2.6rem; color: var(--bot); }
 .countdown b { font-size: 9rem; line-height: 1; color: var(--accent-deep); }
 .game.solo .hud { display: flex; justify-content: center; gap: .75rem; }
-.game.solo #hud-rival, .game.solo .balance-bar, .game.solo #my-tris { display: none; }
+.game.solo #hud-rival, .game.solo .balance-bar, .game.solo #hud-me .tri-pill { display: none; }
 .game.solo #clock { display: inline-block; min-width: 4.2em; text-align: center; font-variant-numeric: tabular-nums; }
 .speed-result { max-width: 30rem; margin: 1rem auto 2rem; text-align: center; }
 .speed-time { display: block; font-size: 4rem; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -1732,3 +1732,170 @@ input:not([type=radio]):focus {
 .game.typing .balance-wrap, .game.typing #message:empty { display: none; }
 .game.typing .board-tray { padding-block: .25rem; }
 .game.typing #board { display: block; width: auto; max-width: 100%; height: auto; max-height: max(9rem, calc(var(--visible-height) - 9.5rem)); margin-inline: auto; }
+
+/* Fins a 4 jugadors: jo en blau, i els rivals en rosa, verd i taronja */
+:root {
+  --rv2: #1f7a52;
+  --rv2-soft: #a8e6c6;
+  --rv2-bg: #e8f8ef;
+  --rv3: #a85a12;
+  --rv3-soft: #fcd3a4;
+  --rv3-bg: #fff1e0;
+}
+
+[hidden] { display: none !important; }
+
+.player-card.rv2 { color: var(--rv2); background: var(--rv2-bg); border-color: var(--rv2-soft); }
+.player-card.rv3 { color: var(--rv3); background: var(--rv3-bg); border-color: var(--rv3-soft); }
+.player-card.rv2.leading { border-color: #5cc795; box-shadow: 0 0 0 3px rgb(168 230 198 / .4), 0 6px 16px rgb(47 157 108 / .14); }
+.player-card.rv3.leading { border-color: #eda35a; box-shadow: 0 0 0 3px rgb(252 211 164 / .45), 0 6px 16px rgb(217 130 43 / .14); }
+.balance-rv2 { background: linear-gradient(90deg, #7fd8aa, #4fb88a); border-radius: 999px; transition: width .35s ease; }
+.balance-rv3 { background: linear-gradient(90deg, #f7bd7e, #e8923a); border-radius: 999px; transition: width .35s ease; }
+.triangle.rv2 { fill: rgb(139 222 178 / .62); }
+.triangle.rv3 { fill: rgb(250 200 140 / .68); }
+.tri-group.rv2 .tri-crest { fill: #2f9d6c; opacity: .35; }
+.tri-group.rv3 .tri-crest { fill: #d9822b; opacity: .35; }
+.edge.rv2, .edge.rv3 { stroke-width: 7; stroke-dasharray: none; }
+.edge.rv2 { stroke: #55c391; filter: drop-shadow(0 2px 4px rgb(47 157 108 / .25)); }
+.edge.rv3 { stroke: #f0a24f; filter: drop-shadow(0 2px 4px rgb(217 130 43 / .25)); }
+
+/* Amb 3 o 4 jugadors, el rellotge va dalt i els marcadors a sota */
+.game.multi .hud { grid-template-columns: 1fr; justify-items: center; }
+.scoreboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.2rem, 1fr)); gap: .5rem; }
+.scoreboard .player-card { padding: .5rem .75rem; }
+/* Cada marcador és estret: el nom ocupa la primera línia i els triangles van a sota, perquè el nom no es talle */
+.scoreboard .player-meta { flex: 1 1 0; flex-wrap: wrap; row-gap: .15rem; }
+.scoreboard .player-name { flex: 1 1 calc(100% - 1.2rem); text-align: left; }
+.scoreboard .tri-pill { display: inline-block; margin-left: 1.02rem; }
+
+/* El final: pop-up amb la classificació */
+.result-banner.info {
+  background: linear-gradient(160deg, rgb(248 242 255 / .96), rgb(238 248 255 / .94));
+  border-color: #cdb8f0;
+}
+.result-body { margin-top: .25rem; }
+.result-body .speed-result { margin: 0 auto; }
+.standings { list-style: none; margin: .25rem 0 .85rem; padding: 0; display: grid; gap: .4rem; text-align: left; }
+.standing {
+  display: grid;
+  grid-template-columns: 1.8rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .6rem;
+  padding: .5rem .7rem;
+  border-radius: 1rem;
+  border: 1.5px solid rgb(234 220 245 / .85);
+  background: rgb(255 255 255 / .86);
+}
+.standing.yo { color: var(--me); background: var(--me-bg); border-color: var(--me-soft); }
+.standing.bot { color: var(--bot); background: var(--bot-bg); border-color: var(--bot-soft); }
+.standing.rv2 { color: var(--rv2); background: var(--rv2-bg); border-color: var(--rv2-soft); }
+.standing.rv3 { color: var(--rv3); background: var(--rv3-bg); border-color: var(--rv3-soft); }
+.standing-rank {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  background: rgb(255 255 255 / .85);
+  font-size: .85rem;
+  font-weight: 700;
+}
+.standing-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.standing.is-me .standing-name { font-weight: 700; }
+.standing-tris { font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.standing-points { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+
+/* Sala d'espera */
+.lobby { display: grid; gap: 1.25rem; margin: 1rem auto 2rem; text-align: center; }
+.lobby-room h1 { margin: 0; font-size: 2rem; }
+.lobby-code-box { display: grid; gap: .3rem; justify-items: center; }
+.lobby-code-box small { color: var(--muted); font-weight: 500; }
+.lobby-code { display: flex; align-items: center; justify-content: center; gap: .9rem; flex-wrap: wrap; }
+.lobby-code b {
+  padding: .1rem 1rem;
+  border-radius: 1.2rem;
+  border: 2px dashed var(--border-strong);
+  background: #fff;
+  color: var(--accent-deep);
+  font-size: 2.6rem;
+  line-height: 1.25;
+  letter-spacing: .28em;
+  padding-left: calc(1rem + .28em);
+  user-select: all;
+}
+.lobby-help, .lobby-note { margin: .4rem 0 0; }
+.lobby-note.warn { color: var(--bot); font-weight: 500; }
+.lobby-players { list-style: none; margin: 1.1rem 0 .4rem; padding: 0; display: grid; gap: .45rem; text-align: left; }
+.lobby-player {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .55rem .8rem;
+  border-radius: 1.2rem;
+  border: 1.5px solid var(--border);
+  background: rgb(255 255 255 / .9);
+}
+.lobby-player.is-me { background: var(--me-bg); border-color: var(--me-soft); }
+.lobby-player.empty { border-style: dashed; color: var(--muted); background: transparent; }
+.lobby-avatar {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffd3e4, #dccaff);
+  color: #5a3a7a;
+  font-weight: 700;
+}
+.lobby-player.empty .lobby-avatar { background: #f3ecfc; color: #b9a6d6; }
+.lobby-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby-tag { color: var(--muted); font-weight: 500; }
+.lobby-settings { margin: .6rem 0 0; color: var(--muted); font-size: .88rem; }
+.lobby-actions { margin-top: 1rem; }
+.lobby-error { color: var(--bot); font-weight: 500; font-size: .92rem; min-height: 1.3em; margin: .65rem 0 0; }
+
+/* Mentre es juga en solitari, la sala es queda en una barra xicoteta */
+.lobby.compact .lobby-room { padding: .85rem 1.1rem; }
+.lobby.compact .card-head { margin-bottom: .6rem; padding-bottom: .4rem; }
+.lobby.compact .lobby-room h1 { font-size: 1.35rem; }
+.lobby.compact .lobby-help, .lobby.compact .lobby-settings, .lobby.compact .lobby-note { display: none; }
+.lobby.compact .lobby-code-box small { display: none; }
+.lobby.compact .lobby-code b { font-size: 1.3rem; padding-block: 0; }
+.lobby.compact .lobby-players { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: .6rem 0 0; }
+.lobby.compact .lobby-player { flex-direction: column; gap: .15rem; padding: .4rem .3rem; text-align: center; }
+.lobby.compact .lobby-name { max-width: 100%; font-size: .8rem; }
+.lobby.compact .lobby-tag { display: none; }
+.lobby.compact .lobby-actions { margin-top: .6rem; gap: .5rem; }
+.lobby.compact .lobby-actions button { padding: .5rem 1rem; font-size: .88rem; }
+
+.solo-hint { margin-top: 0; }
+.solo-options { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); margin-top: .9rem; text-align: left; }
+.solo-option { display: flex; flex-direction: column; gap: .6rem; padding: 1rem; border-radius: 1.4rem; border: 1.5px dashed var(--border-strong); background: rgb(255 255 255 / .6); }
+.solo-option h3 { margin: 0; font-size: 1.15rem; color: var(--accent-deep); }
+.solo-option p { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.4; }
+.solo-option > button { margin-top: auto; align-self: flex-start; }
+.solo-option .choices label { padding-inline: .1rem; }
+
+/* Unirse amb un codi */
+.join-form { display: flex; gap: .6rem; }
+.join-form input {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: .3em;
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.join-error { color: var(--bot); font-weight: 500; font-size: .92rem; min-height: 1.3em; margin: .65rem 0 0; }
+.option:nth-of-type(5) label:has(:checked) {
+  border-color: #7cc3e6;
+  background: #e3f4fd;
+  box-shadow: 0 3px 0 rgb(124 195 230 / .45), 0 6px 14px rgb(124 195 230 / .2);
+}
+.option:nth-of-type(6) label:has(:checked) {
+  border-color: #ef92b4;
+  background: #ffe8f0;
+  box-shadow: 0 3px 0 rgb(239 146 180 / .45), 0 6px 14px rgb(239 146 180 / .2);
+}

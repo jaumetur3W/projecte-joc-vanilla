@@ -111,7 +111,7 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
           <span class="prompt-hint">1. Toca una letra</span>
         </div>
         <div class="word-input-wrap">
-          <input id="word" autocomplete="off" spellcheck="false" placeholder="Elige dos letras vecinas" disabled />
+          <input id="word" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Elige dos letras vecinas" disabled />
           <span id="word-meter" class="word-meter" hidden>0/${settings.minLength}</span>
         </div>
         <button type="button" id="clear-sel" class="icon-btn" title="Cancelar selección (Esc)" aria-label="Cancelar selección" hidden>✕</button>
@@ -153,6 +153,7 @@ export function createView(container, { me, rivalName = '', settings, now, onSub
   const nodeMarkup = board.nodes.map((node, idx) => {
     const [x, y] = point(node)
     return `<g class="node color-${idx % 4}" data-node="${node}">
+      <circle class="node-hit" cx="${x}" cy="${y}" r="45" />
       <circle class="node-ring" cx="${x}" cy="${y}" r="33" />
       <circle class="node-shadow" cx="${x}" cy="${y + 3.5}" r="26.5" />
       <circle class="node-face" cx="${x}" cy="${y}" r="26.5" />
